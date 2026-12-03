@@ -121,6 +121,7 @@ Designed for AI agent workflows with machine-readable output:
 | `issues done <id> [--force]` | Close the issue (respects open blockers) |
 | `issues blocked [id]` | List blocked issues or show blockers for one issue |
 | `issues check [--fix]` | Verify database consistency, optionally auto-fix |
+| `issues orphans [--format F]` | Open issues referenced by commits (formats: text, json) |
 
 ### Bulk Operations
 

@@ -1,7 +1,7 @@
 ---
 id: 45
 title: Add issues orphans to surface commits that reference open issues
-status: open
+status: closed
 priority: high
 labels:
     - enhancement
@@ -13,6 +13,7 @@ relations:
         - 61
 created: "2026-12-03"
 updated: "2026-12-03"
+closed: "2026-12-03"
 ---
 
 ## 来源
@@ -49,3 +50,7 @@ beads 的 bd orphans：扫描 commit message 中引用的 issue，找出仍为 o
 ## 风险
 - git log 在超大仓库上可能慢；先只取 --no-merges，必要时再加 --since。
 - commit message 里的 ID 可能指向其他项目，文档注明这是启发式检查。
+
+## Note 2026-12-03
+
+Closed: `issues orphans [--format F]` lists open or in-progress issues that commit messages explicitly reference, surfacing work that landed without a formal close. One `git log --no-merges --date=short --format=%H%x1f%ad%x1f%s%x1f%b%x1e` call feeds the whole scan; records are split on the record separator and parsed from four unit-separated fields, so no per-commit git process is spawned. References come from `(?i)\b(?:refs?|closes?|fixes?|resolves?):?\s*#?(\d+)\b` evaluated against both the subject and the body (the bodies in this repo carry their own `ref #N`, so scanning subject only would have missed them). A bare `#N` is deliberately not a reference. The scan is joined against issue.LoadAll and each still-open ID is reported once, ordered by ID, with its commits sorted oldest first so the last entry is the most recent reference. Text output is `#ID title [status] ← <shortsha> date subject` with `    ↑` continuation lines; `--format json` emits `[{id,title,status,commits:[{sha,date,subject}]}]` and `[]` when nothing matches. Empty text output is `No orphaned issues.`, outside a git repository it errors with the git message, and an unknown format is rejected. Read-only: there is no --fix, because whether a reference means the work is done is a human judgement; close issues with `issues done`. Verified in a temp repo with `ref #1`, a body `fixes #2`, `closes #3`, an unreferenced commit and a bare `#1`: only the explicit references were listed, closing #1 removed it, `jq` read the JSON, and the real repo lists #18/#61/#62. README and `.issues/.agent.md` are updated. This is a heuristic: an ID may point at another project.
