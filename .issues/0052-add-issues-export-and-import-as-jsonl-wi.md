@@ -1,7 +1,7 @@
 ---
 id: 52
 title: Add issues export and import as JSONL with upsert by updated date
-status: open
+status: closed
 priority: medium
 labels:
     - enhancement
@@ -14,6 +14,7 @@ relations:
         - 60
 created: "2026-12-03"
 updated: "2026-12-03"
+closed: "2026-12-03"
 ---
 
 ## 来源
@@ -55,3 +56,7 @@ internal/issue/issue.go:52 的 Body 字段是 yaml:"-" json:"-"，所以现有 l
 ## 风险
 - 日期只有 YYYY-MM-DD 精度（internal/issue/issue.go:173 Today()），同一天内的多次修改无法用 updated 判断先后。文档必须写明：同日冲突一律本地胜，因此跨机器同步仍需人工检查。
 - 该精度问题也是 b3_ids 讨论 ID/并发冲突的一部分。
+
+## Note 2026-12-03
+
+Closed: `issues export [--output F]` writes one JSON object per line including the body, and `issues import [--file P]` upserts by ID (`-` reads stdin; default .issues/import.jsonl, never a silent stdin read). export defines its own exportRecord rather than reusing Issue: Issue.Body is json:"-", so the existing tags would have dropped the body and left the output useless for interop or migration. Fields are id,title,status,priority,labels,relations,created,updated,closed,body; [] not null when empty. It reuses list's filter flags and sort, so --status/--priority/--label/--label-all/--label-pattern/--title-contains/--limit behave identically. This is not a backup scheme: git is. export exists for interop and migration. import requires only title and defaults status=open, priority=cfg.DefaultPriority, created=today, updated=created, labels=[], then validates, so a hand-written {"title":"..."} line works. The upsert rule is dated: only a strictly newer updated overwrites; an equal date keeps local and reports Kept N local (same updated date); an older date reports Skipped N stale. An occupied ID whose title differs is a branch merge conflict and reports Conflicts N rather than overwriting silently. Because dates are day-precision, same-day changes cannot be ordered, so same-day conflicts stay local and cross-machine sync still needs review. A record with no ID (or id 0) is created via NextID after validation. To preserve the exported date the import uses the new issue.SaveRaw, because Save stamps updated with today and would make every later import look newer and defeat the rule. Relations go through issue.AddRelation semantics on the target side, so both sides stay consistent; a dangling target is skipped and issues check reports it. Each bad line names its line number, the remaining lines are still processed, and the final exit code is non-zero with a summary of created/updated/stale/tie/conflict counts. Unknown formats and negative --limit are rejected. No --scrub or --include-memories. Verified in a temp repo with three issues, a blocks relation and a closed issue: export | jq round-trips byte-identically, a same-date record with a different body reports a tie, an older record is skipped, a different title reports a conflict, a malformed line reports line 2 and still imports the lines around it, an id-less record gets the next ID, and a depends-on import leaves #1 blocks #2 / #2 depends-on #1 with issues check clean. README and .issues/.agent.md are updated.

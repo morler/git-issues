@@ -129,6 +129,25 @@ func Save(issuesDir string, issue *Issue) error {
 	return os.WriteFile(issue.FilePath, data, 0644)
 }
 
+// SaveRaw writes an issue without stamping updated. Import must preserve the
+// exported date: overwriting it with Today() would make every subsequent
+// import look newer and defeat the strictly-greater upsert rule. Validation
+// still applies, so an imported record cannot bypass it.
+func SaveRaw(issuesDir string, issue *Issue) error {
+	if err := Validate(issue); err != nil {
+		return err
+	}
+
+	data := Marshal(issue)
+
+	if issue.FilePath == "" {
+		slug := GenerateSlug(issue.Title)
+		issue.FilePath = filepath.Join(issuesDir, Filename(issue.ID, slug))
+	}
+
+	return os.WriteFile(issue.FilePath, data, 0644)
+}
+
 func Delete(issuesDir string, id int) error {
 	issue, err := LoadByID(issuesDir, id)
 	if err != nil {

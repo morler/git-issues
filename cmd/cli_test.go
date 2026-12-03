@@ -120,6 +120,19 @@ func (r *cliRepo) seed(t *testing.T, iss *issue.Issue) *issue.Issue {
 	return iss
 }
 
+// seedRaw writes an issue without stamping updated, so a test can build
+// records with historical dates that Save would overwrite with today.
+func (r *cliRepo) seedRaw(t *testing.T, iss *issue.Issue) *issue.Issue {
+	t.Helper()
+	if iss.Labels == nil {
+		iss.Labels = []string{}
+	}
+	if err := issue.SaveRaw(r.issuesDir, iss); err != nil {
+		t.Fatalf("seed raw issue #%d: %v", iss.ID, err)
+	}
+	return iss
+}
+
 // load reads an issue back from disk.
 func (r *cliRepo) load(t *testing.T, id int) *issue.Issue {
 	t.Helper()
