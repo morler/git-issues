@@ -330,6 +330,16 @@ make qlty     # qlty check --all; fails on high/critical only
 make install  # install to /usr/local/bin
 ```
 
+## Release
+
+This tool is **pre-release**: there are no git tags, so `@latest` tracks `main`.
+
+- `go install github.com/steviee/git-issues/cmd/issues@latest` resolves to a pseudo-version: no pinning, no rollback, no way to say "1.0". That is accepted for now, not a stable contract.
+- `make build` still names the build: it injects the version via `-X`, falling back to the short commit hash when no tag exists, so `issues --version` reports which commit a binary came from.
+- Pin a specific build by commit: `go install github.com/steviee/git-issues/cmd/issues@<sha>`.
+
+There is no CHANGELOG and no release checklist, because there are no releases to note. The first `vX.Y.Z` tag is the point where a CHANGELOG and a tag-driven Release section become required; until then, do not expect `@latest` to be reproducible.
+
 ## License
 
 MIT
