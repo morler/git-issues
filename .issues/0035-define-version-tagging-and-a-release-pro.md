@@ -6,8 +6,11 @@ priority: low
 labels:
     - docs
     - tooling
+relations:
+    related-to:
+        - 51
 created: "2026-11-20"
-updated: "2026-11-21"
+updated: "2026-12-03"
 ---
 
 The repository has no git tags, so `go install github.com/steviee/git-issues/cmd/issues@latest` (README, install section) resolves to a pseudo-version: no pinning, no rollback, no way to say "1.0".
