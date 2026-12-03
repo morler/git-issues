@@ -1,7 +1,7 @@
 ---
 id: 54
 title: Show newly unblocked issues after done and optionally claim the next one
-status: open
+status: closed
 priority: medium
 labels:
     - enhancement
@@ -13,6 +13,7 @@ relations:
         - 62
 created: "2026-12-03"
 updated: "2026-12-03"
+closed: "2026-12-03"
 ---
 
 ## 来源
@@ -47,3 +48,7 @@ cmd/next.go:47 已有完整的候选判定（open 或 in-progress 且没有 open
 
 ## 注意
 不要自动 commit，也不要自动关闭父 issue。
+
+## Note 2026-12-03
+
+Closed: `issues close <id>` and `issues done <id>` gain --suggest-next and --claim-next. The candidate rule moved out of cmd/next.go into internal/issue/ready.go as IsReady, BlockedBy, ReadyIssues and UnblockedBy, so next, stats and the post-close suggestion share one definition and cannot drift. next and stats now call issue.IsReady; the local isReady copy is deleted, and next_cli_test.go stays green, so the refactor is behavior-preserving. The unblocked set is computed after the close is saved: before it, every issue that listed the closed ID in DependsOn was blocked by it; after, the ready ones are exactly what this close unlocked. Issues that also depend on other open work stay blocked and are not printed, because claiming them would break the ready rule. A dangling target is not a blocker, matching the orphan policy: check reports it, and hiding work behind it would be wrong. --claim-next implies --suggest-next, so the combination is accepted rather than refused; only the first candidate is claimed and the rest are still reported. The claim path mirrors issues claim: status becomes in-progress, any closed date is cleared, the file is written without stamping updated, and it is staged only when auto_stage is on. --force closes are treated identically. Output is one line per entry ("Closed: #N", "Unblocked: #N title", "Claimed: #N title") for agent parsing, and an empty unlocked set prints nothing rather than a blank or misleading line. Read-only when no flag is given: the default output is unchanged. No auto-commit and no auto-close of a parent: the issue forbids both, and #58 owns parent/children. Note: the working-tree issue #54 body is the only .issues change committed here, alongside the code, per the repo rule; no git commit is created by the command itself. Verified in a temp repo with 1 blocks 2 and 3 and 2/3 blocks 4: `issues done 1 --suggest-next` printed Unblocked: #2/#3 and left #2 open; `issues done 1 --claim-next` claimed #2 and still listed #3; `issues done 2 --claim-next` printed only Done: #2 because #4 still depended on open #3; `issues done 3 --suggest-next` then printed Unblocked: #4; `issues done 1 --suggest-next` with nothing unlocked printed only Done: #1; `--force --suggest-next` computed the set the same way; relations stayed bidirectional and check stayed clean; staged files contained both the closed and the claimed issue with auto_stage on. go test ./... passes, including new table tests for IsReady, BlockedBy, ReadyIssues and UnblockedBy plus close/done CLI cases. make fmt-check and make lint (go vet + golangci-lint, 0 issues) pass. README and .issues/.agent.md are updated.

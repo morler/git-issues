@@ -19,6 +19,8 @@ func init() {
 	closeCmd.Flags().Bool("wontfix", false, "Close as wontfix")
 	closeCmd.Flags().String("reason", "", "Reason for closing")
 	closeCmd.Flags().Bool("force", false, "Close even if there are open blockers (skips the prompt)")
+	closeCmd.Flags().Bool("suggest-next", false, "After closing, list issues that this close unblocked")
+	closeCmd.Flags().Bool("claim-next", false, "After closing, claim the first issue this close unblocked (implies --suggest-next)")
 	rootCmd.AddCommand(closeCmd)
 }
 
@@ -83,7 +85,10 @@ var closeCmd = &cobra.Command{
 		}
 
 		fmt.Printf("Closed: #%d\n", id)
-		return nil
+
+		suggestNext, _ := cmd.Flags().GetBool("suggest-next")
+		claimNext, _ := cmd.Flags().GetBool("claim-next")
+		return reportUnblocked(issuesDir, id, suggestNext, claimNext, cfg.AutoStage)
 	},
 }
 

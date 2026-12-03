@@ -127,7 +127,7 @@ func buildStats(issues []*issue.Issue, labelLimit int) statsReport {
 		if iss.Status != issue.StatusOpen && iss.Status != issue.StatusInProgress {
 			continue
 		}
-		if isReady(iss, issueMap) {
+		if issue.IsReady(iss, issueMap) {
 			report.Ready++
 		} else {
 			report.Blocked++

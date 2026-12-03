@@ -15,6 +15,8 @@ func init() {
 	rootCmd.AddCommand(doneCmd)
 	rootCmd.AddCommand(blockedCmd)
 	doneCmd.Flags().Bool("force", false, "Close even if there are open blockers")
+	doneCmd.Flags().Bool("suggest-next", false, "After closing, list issues that this close unblocked")
+	doneCmd.Flags().Bool("claim-next", false, "After closing, claim the first issue this close unblocked (implies --suggest-next)")
 }
 
 var claimCmd = &cobra.Command{
@@ -106,7 +108,10 @@ var doneCmd = &cobra.Command{
 		}
 
 		fmt.Printf("Done: #%d %s\n", id, iss.Title)
-		return nil
+
+		suggestNext, _ := cmd.Flags().GetBool("suggest-next")
+		claimNext, _ := cmd.Flags().GetBool("claim-next")
+		return reportUnblocked(issuesDir, id, suggestNext, claimNext, cfg.AutoStage)
 	},
 }
 
