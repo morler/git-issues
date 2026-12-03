@@ -589,3 +589,104 @@ func TestNewUnreadableIssuesDir(t *testing.T) {
 	}
 	wantContains(t, "error", err.Error(), "permission denied")
 }
+
+func TestNewCmdBodyFile(t *testing.T) {
+	r := newCLIRepo(t)
+	path := filepath.Join(t.TempDir(), "body.md")
+	if err := os.WriteFile(path, []byte("Body from a file\n\nSecond paragraph.\n"), 0o644); err != nil {
+		t.Fatalf("write body file: %v", err)
+	}
+
+	// --body-file without --title would open the editor; give the title too.
+	stdout, stderr, err := r.run(t, "new", "--title", "From file", "--body-file", path)
+	if err != nil {
+		t.Fatalf("new --body-file: %v (stderr: %q)", err, stderr)
+	}
+	if !strings.Contains(stdout, "Created: ") {
+		t.Errorf("stdout = %q, want a Created line", stdout)
+	}
+
+	iss := r.load(t, 1)
+	if want := "Body from a file\n\nSecond paragraph."; iss.Body != want {
+		t.Errorf("body = %q, want %q", iss.Body, want)
+	}
+}
+
+func TestNewCmdBodyFileDashReadsStdin(t *testing.T) {
+	r := newCLIRepo(t)
+	outFile, err := os.CreateTemp(t.TempDir(), "stdin-*")
+	if err != nil {
+		t.Fatalf("temp stdin: %v", err)
+	}
+	if _, err := outFile.WriteString("Body from a pipe\n"); err != nil {
+		t.Fatalf("write stdin: %v", err)
+	}
+	if _, err := outFile.Seek(0, 0); err != nil {
+		t.Fatalf("seek stdin: %v", err)
+	}
+	t.Cleanup(func() { _ = outFile.Close() })
+
+	oldStdin := os.Stdin
+	os.Stdin = outFile
+	t.Cleanup(func() { os.Stdin = oldStdin })
+
+	if _, stderr, err := r.run(t, "new", "--title", "From pipe", "--body-file", "-"); err != nil {
+		t.Fatalf("new --body-file -: %v (stderr: %q)", err, stderr)
+	}
+	if got := r.load(t, 1).Body; got != "Body from a pipe" {
+		t.Errorf("body = %q, want the piped content", got)
+	}
+}
+
+func TestNewCmdRejectsBodyAndBodyFile(t *testing.T) {
+	r := newCLIRepo(t)
+	path := filepath.Join(t.TempDir(), "body.md")
+	if err := os.WriteFile(path, []byte("file body"), 0o644); err != nil {
+		t.Fatalf("write body file: %v", err)
+	}
+
+	_, _, err := r.run(t, "new", "--title", "Both", "--body", "inline body", "--body-file", path)
+	if err == nil {
+		t.Fatal("new with --body and --body-file returned nil, want error")
+	}
+	wantContains(t, "error", err.Error(), "mutually exclusive")
+	if files := newCmdTestMdFiles(t, r.issuesDir); len(files) != 0 {
+		t.Errorf("issue files = %v, want none written", files)
+	}
+}
+
+func TestNewCmdSilent(t *testing.T) {
+	r := newCLIRepo(t)
+
+	stdout, stderr, err := r.run(t, "new", "--title", "Quiet", "--silent")
+	if err != nil {
+		t.Fatalf("new --silent: %v (stderr: %q)", err, stderr)
+	}
+	if want := "1\n"; stdout != want {
+		t.Errorf("stdout = %q, want %q", stdout, want)
+	}
+
+	// The output must be usable as an ID without further processing.
+	if got := strings.TrimSpace(stdout); got != "1" {
+		t.Errorf("trimmed stdout = %q, want the bare ID", got)
+	}
+}
+
+func TestNewCmdSilentWithBodyFile(t *testing.T) {
+	r := newCLIRepo(t)
+	path := filepath.Join(t.TempDir(), "body.md")
+	if err := os.WriteFile(path, []byte("piped body"), 0o644); err != nil {
+		t.Fatalf("write body file: %v", err)
+	}
+
+	stdout, stderr, err := r.run(t, "new", "--title", "Quiet file", "--silent", "--body-file", path)
+	if err != nil {
+		t.Fatalf("new --silent --body-file: %v (stderr: %q)", err, stderr)
+	}
+	if want := "1\n"; stdout != want {
+		t.Errorf("stdout = %q, want %q", stdout, want)
+	}
+	if got := r.load(t, 1).Body; got != "piped body" {
+		t.Errorf("body = %q, want the file content", got)
+	}
+}

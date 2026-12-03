@@ -91,8 +91,8 @@ Filename format: `0001-fix-login-bug.md` (zero-padded ID + slug, never changes).
 | Command | Description |
 |---------|-------------|
 | `issues init` | Initialize `.issues/` in current directory |
-| `issues new --title "..." [--priority P] [--label L] [--body "..."]` | Create a new issue |
-| `issues list [--status S] [--priority P] [--label L] [--format F]` | List issues (formats: table, json, ids) |
+| `issues new --title "..." [--priority P] [--label L] [--body "..." \| --body-file P] [--silent]` | Create a new issue |
+| `issues list [--status S] [--priority P] [--label L] [--label-all L] [--label-pattern P] [--title-contains S] [--limit N] [--format F]` | List issues (formats: table, json, ids) |
 | `issues show <id> [--format F]` | Show issue details (formats: text, json) |
 | `issues note <id> [text...] [--stdin] [--file P]` | Append a dated `## Note YYYY-MM-DD` section to the body |
 | `issues edit <id>` | Edit issue in `$EDITOR` |
@@ -109,6 +109,8 @@ Filename format: `0001-fix-login-bug.md` (zero-padded ID + slug, never changes).
 | `issues graph [--open-only] [--root <id>]` | Show dependency graph |
 
 Relations are always bidirectional: `issues relate 1 blocks 2` also writes `depends-on: [1]` to issue #2.
+
+`--label` matches any of the given labels (OR); `--label-all` requires every one (AND). Both can be combined. `--label-pattern` is a `path.Match` glob such as `tech-*`. `--limit` truncates after sorting, so the result is deterministic.
 
 ### Agent-Optimized Commands
 

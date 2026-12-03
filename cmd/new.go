@@ -19,6 +19,8 @@ func init() {
 	newCmd.Flags().StringP("priority", "p", "", "Priority (low|medium|high|critical)")
 	newCmd.Flags().StringSliceP("label", "l", nil, "Labels (repeatable)")
 	newCmd.Flags().StringP("body", "b", "", "Issue body")
+	newCmd.Flags().String("body-file", "", "Read the issue body from a file (- for standard input)")
+	newCmd.Flags().Bool("silent", false, "Only print the created issue ID")
 	newCmd.Flags().IntSlice(issue.RelationBlocks, nil, "IDs this issue blocks (repeatable)")
 	newCmd.Flags().IntSlice(issue.RelationDependsOn, nil, "IDs this issue depends on (repeatable)")
 	newCmd.Flags().IntSlice(issue.RelationRelatedTo, nil, "IDs related to this issue (repeatable)")
@@ -55,12 +57,25 @@ var newCmd = &cobra.Command{
 		priority, _ := cmd.Flags().GetString("priority")
 		labels, _ := cmd.Flags().GetStringSlice("label")
 		body, _ := cmd.Flags().GetString("body")
+		bodyFile, _ := cmd.Flags().GetString("body-file")
+		hasBodyFile := cmd.Flags().Changed("body-file")
+		silent, _ := cmd.Flags().GetBool("silent")
 		blocks, _ := cmd.Flags().GetIntSlice(issue.RelationBlocks)
 		dependsOn, _ := cmd.Flags().GetIntSlice(issue.RelationDependsOn)
 		relatedTo, _ := cmd.Flags().GetIntSlice(issue.RelationRelatedTo)
 
 		if priority == "" {
 			priority = cfg.DefaultPriority
+		}
+
+		// --body and --body-file would otherwise race: one value silently wins.
+		if cmd.Flags().Changed("body") && hasBodyFile {
+			return fmt.Errorf("--body and --body-file are mutually exclusive")
+		}
+		if hasBodyFile {
+			if body, err = readNoteFile(bodyFile); err != nil {
+				return err
+			}
 		}
 
 		if title == "" {
@@ -122,6 +137,11 @@ var newCmd = &cobra.Command{
 			if err := applyRelations(issuesDir, nextID, rel.name, rel.ids, cfg); err != nil {
 				return err
 			}
+		}
+
+		if silent {
+			fmt.Printf("%d\n", iss.ID)
+			return nil
 		}
 
 		filename := filepath.Base(iss.FilePath)

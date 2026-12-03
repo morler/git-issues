@@ -32,16 +32,23 @@ allowed-tools: Bash, Read, Write, Edit, Glob, Grep
 issues list                              # Open issues (default)
 issues list --status all                 # All issues including closed
 issues list --format json                # Machine-readable output
+issues list --label-all bug --label-all auth  # AND labels (--label is OR)
+issues list --label-pattern 'tech-*'     # Label glob
+issues list --title-contains auth        # Case-insensitive title search
+issues list --limit 5                    # First N after sorting
 issues show <ID>                         # Full issue details
 issues next                              # Next unblocked, highest-priority issue
 issues claim <ID>                        # Mark as in-progress
 issues done <ID>                         # Close issue
 issues reopen <ID>                       # Reopen closed issue
 issues new -t "Title" -p high -l bug     # Create new issue
+issues new -t "Title" --body-file notes.md   # Body from file (- for stdin)
+issues new -t "Title" --silent               # Print only the new ID
 issues set <ID> priority critical        # Update field
 issues set <ID> label +feature           # Add label
 issues relate <ID> blocks <ID>           # Add dependency
 issues blocked                           # Show blocked issues
+issues orphans                           # Open issues referenced by commits
 issues graph --open-only                 # Dependency tree
 ```
 

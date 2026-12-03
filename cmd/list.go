@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path"
 	"sort"
 	"strings"
 
@@ -18,6 +19,10 @@ func init() {
 	listCmd.Flags().StringSlice("label", nil, "Filter by label (OR logic, repeatable)")
 	listCmd.Flags().Int("blocks", 0, "Filter issues that block this ID")
 	listCmd.Flags().Int("depends-on", 0, "Filter issues that depend on this ID")
+	listCmd.Flags().Int("limit", 0, "Show at most N issues after sorting (0 for no limit)")
+	listCmd.Flags().StringSlice("label-all", nil, "Filter by labels (AND logic, repeatable)")
+	listCmd.Flags().String("label-pattern", "", "Filter by label glob (e.g. tech-*)")
+	listCmd.Flags().String("title-contains", "", "Filter by title substring (case-insensitive)")
 	listCmd.Flags().String("sort", "priority", "Sort by (priority|id|updated|created)")
 	listCmd.Flags().String("format", "table", "Output format (table|json|ids)")
 	rootCmd.AddCommand(listCmd)
@@ -56,6 +61,7 @@ var listCmd = &cobra.Command{
 
 		// Sort
 		sortIssues(filtered, sortBy)
+		filtered = applyLimit(filtered, opts.limit)
 
 		// Output
 		switch format {
@@ -81,11 +87,15 @@ var listCmd = &cobra.Command{
 
 // filterOptions collects the `issues list` filter flags.
 type filterOptions struct {
-	status      string
-	priority    string
-	labels      []string
-	blocksID    int
-	dependsOnID int
+	status        string
+	priority      string
+	labels        []string
+	labelsAll     []string
+	labelPattern  string
+	titleContains string
+	blocksID      int
+	dependsOnID   int
+	limit         int
 }
 
 var validSorts = []string{"priority", "id", "updated", "created"}
@@ -109,6 +119,14 @@ func validateListFlags(opts filterOptions, sortBy, format string) error {
 	if !contains(validFormats, format) {
 		return fmt.Errorf("invalid format %q, must be one of: %s", format, strings.Join(validFormats, ", "))
 	}
+	if opts.limit < 0 {
+		return fmt.Errorf("invalid --limit %d, must be >= 0", opts.limit)
+	}
+	if opts.labelPattern != "" {
+		if _, err := path.Match(opts.labelPattern, ""); err != nil {
+			return fmt.Errorf("invalid --label-pattern %q: %v", opts.labelPattern, err)
+		}
+	}
 	return nil
 }
 
@@ -118,6 +136,10 @@ func filterOptionsFromFlags(cmd *cobra.Command) filterOptions {
 	opts.status, _ = cmd.Flags().GetString("status")
 	opts.priority, _ = cmd.Flags().GetString("priority")
 	opts.labels, _ = cmd.Flags().GetStringSlice("label")
+	opts.labelsAll, _ = cmd.Flags().GetStringSlice("label-all")
+	opts.labelPattern, _ = cmd.Flags().GetString("label-pattern")
+	opts.titleContains, _ = cmd.Flags().GetString("title-contains")
+	opts.limit, _ = cmd.Flags().GetInt("limit")
 	opts.blocksID, _ = cmd.Flags().GetInt("blocks")
 	opts.dependsOnID, _ = cmd.Flags().GetInt("depends-on")
 	return opts
@@ -145,6 +167,15 @@ func matchesFilters(iss *issue.Issue, opts filterOptions) bool {
 	if len(opts.labels) > 0 && !hasAnyLabel(iss.Labels, opts.labels) {
 		return false
 	}
+	if len(opts.labelsAll) > 0 && !hasAllLabels(iss.Labels, opts.labelsAll) {
+		return false
+	}
+	if opts.labelPattern != "" && !hasLabelMatching(iss.Labels, opts.labelPattern) {
+		return false
+	}
+	if opts.titleContains != "" && !strings.Contains(strings.ToLower(iss.Title), strings.ToLower(opts.titleContains)) {
+		return false
+	}
 	if opts.blocksID != 0 && !containsInt(iss.Relations.Blocks, opts.blocksID) {
 		return false
 	}
@@ -163,6 +194,42 @@ func hasAnyLabel(issueLabels, filterLabels []string) bool {
 		}
 	}
 	return false
+}
+
+func hasAllLabels(issueLabels, filterLabels []string) bool {
+	for _, fl := range filterLabels {
+		found := false
+		for _, il := range issueLabels {
+			if il == fl {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
+}
+
+// hasLabelMatching reports whether any label matches the glob. An invalid
+// pattern is rejected by validateListFlags before this runs.
+func hasLabelMatching(issueLabels []string, pattern string) bool {
+	for _, il := range issueLabels {
+		if ok, err := path.Match(pattern, il); err == nil && ok {
+			return true
+		}
+	}
+	return false
+}
+
+// applyLimit truncates an already-sorted slice. Sorting first keeps the cut
+// deterministic instead of depending on directory order.
+func applyLimit(issues []*issue.Issue, limit int) []*issue.Issue {
+	if limit <= 0 || len(issues) <= limit {
+		return issues
+	}
+	return issues[:limit]
 }
 
 func containsInt(slice []int, val int) bool {
@@ -197,7 +264,9 @@ func sortIssues(issues []*issue.Issue, sortBy string) {
 // emptyListMessage names the active filters so an empty table is not mistaken
 // for an empty database.
 func emptyListMessage(opts filterOptions) string {
-	if opts.priority != "" || len(opts.labels) > 0 || opts.blocksID != 0 || opts.dependsOnID != 0 {
+	if opts.priority != "" || len(opts.labels) > 0 || len(opts.labelsAll) > 0 ||
+		opts.labelPattern != "" || opts.titleContains != "" ||
+		opts.blocksID != 0 || opts.dependsOnID != 0 {
 		return "No matching issues found."
 	}
 	if opts.status == "all" {
