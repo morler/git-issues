@@ -109,6 +109,7 @@ func runCheck(issuesDir string, autoFix bool) (*checkReport, error) {
 
 	ctx.checkBrokenFiles(broken)
 	ctx.checkDuplicateIDs()
+	ctx.checkCycles()
 
 	for _, iss := range issues {
 		ctx.checkValidation(iss)
@@ -144,6 +145,15 @@ func (c *checkContext) checkDuplicateIDs() {
 		if len(files) > 1 {
 			c.report.errorf("Duplicate ID #%d in files: %s", id, strings.Join(files, ", "))
 		}
+	}
+}
+
+// checkCycles reports precedence loops between blocks and depends-on. A loop
+// is never auto-fixed: which edge to delete is a human decision, and guessing
+// would silently drop someone's dependency.
+func (c *checkContext) checkCycles() {
+	for _, cycle := range issue.FindAllCycles(c.issues) {
+		c.report.errorf("relation cycle: %s", issue.FormatCycle(cycle))
 	}
 }
 

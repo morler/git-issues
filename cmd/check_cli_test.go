@@ -3,6 +3,8 @@ package cmd
 import (
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/steviee/git-issues/internal/issue"
@@ -391,5 +393,54 @@ func TestCheckGetRelSlice(t *testing.T) {
 	}
 	if got := getRelSlice(iss, "unknown"); got != nil {
 		t.Errorf("getRelSlice(unknown) = %v, want nil", got)
+	}
+}
+
+func TestCheckCLICycle(t *testing.T) {
+	repo := newCLIRepo(t)
+	repo.seed(t, &issue.Issue{ID: 1, Title: "Alpha", Relations: issue.Relations{Blocks: []int{2}}})
+	repo.seed(t, &issue.Issue{ID: 2, Title: "Beta", Relations: issue.Relations{Blocks: []int{1}}})
+
+	stdout, stderr, code := runCLISubprocess(t, repo.root, "check")
+	if code != 1 {
+		t.Fatalf("exit code = %d, want 1 (stdout: %s, stderr: %s)", code, stdout, stderr)
+	}
+	wantContains(t, "stderr", stderr, "relation cycle: #1 -> #2 -> #1")
+	if strings.Count(stderr, "relation cycle:") != 1 {
+		t.Errorf("stderr = %q, want the cycle reported once", stderr)
+	}
+	wantNotContains(t, "stdout", stdout, "Database is consistent")
+}
+
+func TestCheckCLICycleIsNotAutoFixed(t *testing.T) {
+	repo := newCLIRepo(t)
+	repo.seed(t, &issue.Issue{ID: 1, Title: "Alpha", Relations: issue.Relations{Blocks: []int{2}}})
+	repo.seed(t, &issue.Issue{ID: 2, Title: "Beta", Relations: issue.Relations{Blocks: []int{1}}})
+
+	_, stderr, code := runCLISubprocess(t, repo.root, "check", "--fix")
+	if code != 1 {
+		t.Fatalf("exit code = %d, want 1 (stderr: %s)", code, stderr)
+	}
+	wantContains(t, "stderr", stderr, "relation cycle: #1 -> #2 -> #1")
+
+	if got := repo.load(t, 1).Relations.Blocks; !slices.Equal(got, []int{2}) {
+		t.Errorf("#1 blocks = %v, want [2] left untouched", got)
+	}
+	if got := repo.load(t, 2).Relations.Blocks; !slices.Equal(got, []int{1}) {
+		t.Errorf("#2 blocks = %v, want [1] left untouched", got)
+	}
+}
+
+func TestCheckCLIDiamondIsNotACycle(t *testing.T) {
+	repo := newCLIRepo(t)
+	repo.seed(t, &issue.Issue{ID: 1, Title: "Alpha", Relations: issue.Relations{Blocks: []int{2, 3}}})
+	repo.seed(t, &issue.Issue{ID: 2, Title: "Beta", Relations: issue.Relations{Blocks: []int{4}, DependsOn: []int{1}}})
+	repo.seed(t, &issue.Issue{ID: 3, Title: "Gamma", Relations: issue.Relations{Blocks: []int{4}, DependsOn: []int{1}}})
+	repo.seed(t, &issue.Issue{ID: 4, Title: "Delta", Relations: issue.Relations{DependsOn: []int{2, 3}}})
+
+	stdout, stderr, _ := repo.run(t, "check")
+	wantContains(t, "stdout", stdout, "No problems found. Database is consistent.")
+	if stderr != "" {
+		t.Errorf("unexpected stderr: %s", stderr)
 	}
 }

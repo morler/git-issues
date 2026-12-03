@@ -38,6 +38,19 @@ func AddRelation(issuesDir string, sourceID int, relation string, targetID int, 
 		return err
 	}
 
+	// Ordering relations must not close a loop: every issue on the loop would
+	// depend on itself and could never become ready. related-to and duplicates
+	// carry no ordering, so they are exempt.
+	if relation == RelationBlocks || relation == RelationDependsOn {
+		all, err := LoadAll(issuesDir)
+		if err != nil {
+			return err
+		}
+		if cycle := WouldCreateCycle(all, sourceID, relation, targetID); cycle != nil {
+			return fmt.Errorf("refusing to add relation: cycle %s", FormatCycle(cycle))
+		}
+	}
+
 	AddToSlice(source, relation, targetID)
 	AddToSlice(target, Inverse(relation), sourceID)
 

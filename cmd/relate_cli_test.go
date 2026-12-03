@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -358,5 +359,61 @@ func TestUnrelateCmdBrokenConfig(t *testing.T) {
 	wantContains(t, "error", err.Error(), "yaml:")
 	if got := r.load(t, 1).Relations.RelatedTo; len(got) != 1 {
 		t.Errorf("source related-to = %v, want [2] (unchanged)", got)
+	}
+}
+
+func TestRelateCmdRejectsCycle(t *testing.T) {
+	r := newCLIRepo(t)
+	relateTestPair(t, r)
+
+	if _, stderr, err := r.run(t, "relate", "1", "blocks", "2"); err != nil {
+		t.Fatalf("forward relate failed: %v (stderr: %q)", err, stderr)
+	}
+
+	_, stderr, err := r.run(t, "relate", "2", "blocks", "1")
+	if err == nil {
+		t.Fatal("relate closing a loop returned nil, want error")
+	}
+	for _, want := range []string{"refusing to add relation", "cycle", "#1", "#2"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not contain %q", err, want)
+		}
+	}
+	if stderr != "" {
+		t.Errorf("unexpected stderr: %s", stderr)
+	}
+
+	// The rejected edge must not appear on #2, and #1 keeps only its original
+	// blocks relation.
+	if got := relateTestField(t, r.load(t, 2), "blocks"); len(got) != 0 {
+		t.Errorf("#2 blocks = %v, want none", got)
+	}
+	if got := relateTestField(t, r.load(t, 2), "depends-on"); !slices.Equal(got, []int{1}) {
+		t.Errorf("#2 depends-on = %v, want [1]", got)
+	}
+}
+
+func TestRelateCmdAllowsDiamond(t *testing.T) {
+	r := newCLIRepo(t)
+	for _, id := range []int{1, 2, 3, 4} {
+		r.seed(t, &issue.Issue{ID: id, Title: "Issue"})
+	}
+
+	for _, edge := range [][2]int{{1, 2}, {1, 3}, {2, 4}, {3, 4}} {
+		if _, stderr, err := r.run(t, "relate", strconv.Itoa(edge[0]), "blocks", strconv.Itoa(edge[1])); err != nil {
+			t.Fatalf("relate %d blocks %d: %v (stderr: %q)", edge[0], edge[1], err, stderr)
+		}
+	}
+}
+
+func TestRelateCmdAllowsBidirectionalRelatedTo(t *testing.T) {
+	r := newCLIRepo(t)
+	relateTestPair(t, r)
+
+	if _, stderr, err := r.run(t, "relate", "1", "related-to", "2"); err != nil {
+		t.Fatalf("relate 1 related-to 2: %v (stderr: %q)", err, stderr)
+	}
+	if _, stderr, err := r.run(t, "relate", "2", "related-to", "1"); err != nil {
+		t.Fatalf("relate 2 related-to 1: %v (stderr: %q)", err, stderr)
 	}
 }

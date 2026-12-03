@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/steviee/git-issues/internal/config"
@@ -636,5 +637,97 @@ func TestSavePairRollsBackFirstOnFailure(t *testing.T) {
 	}
 	if !bytes.Equal(before, after) {
 		t.Errorf("first issue was not restored after failed pair save\nbefore:\n%s\nafter:\n%s", before, after)
+	}
+}
+
+// TestAddRelationRejectsCycle covers the ordering guard: adding the reverse
+// of an existing ordering edge must be refused before anything is written.
+func TestAddRelationRejectsCycle(t *testing.T) {
+	tests := []struct {
+		name   string
+		first  string // relation used for 1 -> 2
+		second string // reverse relation 2 -> 1 that closes the loop
+	}{
+		{"blocks then reverse blocks", "blocks", "blocks"},
+		{"depends-on then reverse depends-on", "depends-on", "depends-on"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tmpDir := t.TempDir()
+			createTestIssueFile(t, tmpDir, &Issue{ID: 1, Title: "One", Status: "open", Priority: "high", Labels: []string{}, Created: "2026-03-04", Updated: "2026-03-04"})
+			createTestIssueFile(t, tmpDir, &Issue{ID: 2, Title: "Two", Status: "open", Priority: "high", Labels: []string{}, Created: "2026-03-04", Updated: "2026-03-04"})
+
+			cfg := &config.Config{AutoStage: false}
+			if err := AddRelation(tmpDir, 1, tt.first, 2, cfg); err != nil {
+				t.Fatalf("first AddRelation returned error: %v", err)
+			}
+
+			before := map[int]string{}
+			for _, id := range []int{1, 2} {
+				iss, err := LoadByID(tmpDir, id)
+				if err != nil {
+					t.Fatalf("LoadByID(%d): %v", id, err)
+				}
+				before[id] = string(Marshal(iss))
+			}
+
+			err := AddRelation(tmpDir, 2, tt.second, 1, cfg)
+			if err == nil {
+				t.Fatal("AddRelation closing a loop returned nil, want error")
+			}
+			for _, want := range []string{"refusing to add relation", "cycle", "#1", "#2"} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error %q does not contain %q", err, want)
+				}
+			}
+
+			for _, id := range []int{1, 2} {
+				iss, loadErr := LoadByID(tmpDir, id)
+				if loadErr != nil {
+					t.Fatalf("LoadByID(%d): %v", id, loadErr)
+				}
+				if got := string(Marshal(iss)); got != before[id] {
+					t.Errorf("#%d file changed after the refused relation:\n%s", id, got)
+				}
+			}
+		})
+	}
+}
+
+// TestAddRelationAllowsDiamond makes sure the guard does not reject a DAG that
+// merely reaches the same node twice.
+func TestAddRelationAllowsDiamond(t *testing.T) {
+	tmpDir := t.TempDir()
+	for _, id := range []int{1, 2, 3, 4} {
+		createTestIssueFile(t, tmpDir, &Issue{ID: id, Title: "Issue", Status: "open", Priority: "medium", Labels: []string{}, Created: "2026-03-04", Updated: "2026-03-04"})
+	}
+
+	cfg := &config.Config{AutoStage: false}
+	edges := []struct {
+		source, target int
+	}{
+		{1, 2}, {1, 3}, {2, 4}, {3, 4},
+	}
+	for _, edge := range edges {
+		if err := AddRelation(tmpDir, edge.source, "blocks", edge.target, cfg); err != nil {
+			t.Fatalf("AddRelation(%d blocks %d): %v", edge.source, edge.target, err)
+		}
+	}
+}
+
+// TestAddRelationAllowsBidirectionalRelatedTo keeps the informational relations
+// free of the ordering guard.
+func TestAddRelationAllowsBidirectionalRelatedTo(t *testing.T) {
+	tmpDir := t.TempDir()
+	createTestIssueFile(t, tmpDir, &Issue{ID: 1, Title: "One", Status: "open", Priority: "medium", Labels: []string{}, Created: "2026-03-04", Updated: "2026-03-04"})
+	createTestIssueFile(t, tmpDir, &Issue{ID: 2, Title: "Two", Status: "open", Priority: "medium", Labels: []string{}, Created: "2026-03-04", Updated: "2026-03-04"})
+
+	cfg := &config.Config{AutoStage: false}
+	if err := AddRelation(tmpDir, 1, "related-to", 2, cfg); err != nil {
+		t.Fatalf("AddRelation(1 related-to 2): %v", err)
+	}
+	if err := AddRelation(tmpDir, 2, "related-to", 1, cfg); err != nil {
+		t.Fatalf("AddRelation(2 related-to 1): %v", err)
 	}
 }

@@ -1,7 +1,7 @@
 ---
 id: 47
 title: Reject relation cycles in relate and report them in check
-status: open
+status: closed
 priority: high
 labels:
     - bug
@@ -14,6 +14,7 @@ relations:
         - 61
 created: "2026-12-03"
 updated: "2026-12-03"
+closed: "2026-12-03"
 ---
 
 ## 来源
