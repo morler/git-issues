@@ -59,15 +59,7 @@ var nextCmd = &cobra.Command{
 			}
 
 			// Check if blocked
-			blocked := false
-			for _, depID := range iss.Relations.DependsOn {
-				dep, ok := issueMap[depID]
-				if ok && (dep.Status == "open" || dep.Status == "in-progress") {
-					blocked = true
-					break
-				}
-			}
-			if blocked {
+			if !isReady(iss, issueMap) {
 				continue
 			}
 
@@ -116,4 +108,18 @@ func joinLabels(labels []string) string {
 		result += "," + l
 	}
 	return result
+}
+
+// isReady reports whether an open or in-progress issue has no open or
+// in-progress dependency. Shared by next and stats, so both agree on what
+// "actionable" means; the status precondition stays with the callers because
+// next also filters by priority and label.
+func isReady(iss *issue.Issue, issueMap map[int]*issue.Issue) bool {
+	for _, depID := range iss.Relations.DependsOn {
+		dep, ok := issueMap[depID]
+		if ok && (dep.Status == issue.StatusOpen || dep.Status == issue.StatusInProgress) {
+			return false
+		}
+	}
+	return true
 }

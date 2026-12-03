@@ -1,7 +1,7 @@
 ---
 id: 48
 title: Add issues stats with status, priority and label breakdowns
-status: open
+status: closed
 priority: high
 labels:
     - enhancement
@@ -15,6 +15,7 @@ relations:
         - 61
 created: "2026-12-03"
 updated: "2026-12-03"
+closed: "2026-12-03"
 ---
 
 ## 来源
@@ -52,3 +53,7 @@ beads 的 bd status（按状态计数、ready 数、最近活动）与 bd count 
 
 ## 注意
 不要把这个命令做成 dashboard，也不要做趋势图；git log 才是历史。
+
+## Note 2026-12-03
+
+Closed: `issues stats [--label-limit N] [--format text|json]` counts issues by status, priority and label, plus ready and blocked. Status and priority tables use fixed orders (open, in-progress, closed, wontfix; critical, high, medium, low) and pre-seed every bucket at 0, so a missing value prints as 0 and by_status/by_priority sum to the file count. Labels sort by count desc then name asc; --label-limit defaults to 10 and 0 means all. Ready and blocked reuse next's rule through a shared `isReady(iss, issueMap)` extracted from cmd/next.go: an open or in-progress issue with an open or in-progress depends-on is blocked, everything else open is ready; closed and wontfix count as neither. Text output is padded grouped tables; --format json emits fixed fields total, by_status, by_priority, by_label, ready, blocked and by_label is [] rather than null when empty. stats uses its own text|json format set instead of list's table|json|ids, because there is no bare ID form. Negative --label-limit and unknown formats are rejected before any load. Read-only: no writes, no staging, no dashboard or trend charts. Verified: real repo reports Total: 64, Closed: 45 (70.3%), Ready: 17, Blocked: 2; empty repo yields all zeros with no null in text or JSON; --label-limit 1 returns only the top label and 0 returns all; jq consumes the JSON. README and .issues/.agent.md are updated.
