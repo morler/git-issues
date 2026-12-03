@@ -134,6 +134,7 @@ Designed for AI agent workflows with machine-readable output:
 | `issues check [--fix]` | Verify database consistency, optionally auto-fix |
 | `issues stats [--label-limit N] [--format F]` | Status, priority and label breakdowns plus ready/blocked (formats: text, json) |
 | `issues stale [--days N] [--status S] [--format F]` | Issues not updated in N days, oldest first (formats: text, json) |
+| `issues find-duplicates [--threshold T] [--status S] [--limit N] [--relate] [--format F]` | Issues with similar titles, highest score first (formats: text, json) |
 | `issues orphans [--format F]` | Open issues referenced by commits (formats: text, json) |
 | `issues history <id> [--patch] [--limit N] [--format F]` | Commit history of one issue (formats: text, json) |
 

@@ -1,7 +1,7 @@
 ---
 id: 55
 title: Add issues find-duplicates using mechanical title similarity
-status: open
+status: closed
 priority: medium
 labels:
     - enhancement
@@ -13,6 +13,7 @@ relations:
         - 62
 created: "2026-12-03"
 updated: "2026-12-03"
+closed: "2026-12-03"
 ---
 
 ## 来源
@@ -49,3 +50,7 @@ beads 的 bd find-duplicates --method mechanical（分词 + Jaccard 相似度，
 
 ## 注意
 不做语义相似、不调用 LLM；需要时人工看。
+
+## Note 2026-12-03
+
+Closed: `issues find-duplicates [--threshold T] [--status S] [--limit N] [--relate] [--format text|json]` finds issues whose titles look alike. Titles are lowercased, split on non-letter non-digit runes, and stop words plus short Latin words are dropped. CJK runs are kept whole: a CJK run is a word, and splitting by rune would make unrelated titles collide, so "修复" survives despite being two runes. The length filter is therefore ASCII-only (isASCIIToken), and fix/add are kept because they carry meaning rather than being glue. Only titles are compared: bodies are free-form Markdown whose link and command noise swamps the word overlap. Score is Jaccard = |intersection| / |union|; an empty token set on either side scores 0, not 1, because two titles with no usable words are noise and must not look like a perfect match. Pairs are compared once with a < b, ordered by score desc then IDs, and --threshold (default 0.5, must be 0..1) with --limit (default 20, 0 for all). The default set is open and in-progress; --status overrides it, including all. Text output is `0.72  #12 title a  ~  #34 title b`, one pair per line; --format json is [{a,b,score}] and [] when empty. No matches prints "No duplicate issues found (threshold 0.50)." --relate writes a duplicates relation for every reported pair through issue.AddRelation, so both sides stay consistent and a pair that is already related is a no-op; without it the command only reports. A pair whose target disappeared between scan and write is skipped, because check reports it. No merging, no closing, no auto-commit; no semantic similarity, no LLM, no network calls. This is a heuristic: shared words are not the same issue, and a human must look before relating. O(n^2) is fine at this project file scale. Unit tests cover DuplicateTokens on plain, short-word, stop-word, digit, punctuation, CJK and empty titles, Jaccard on identical, disjoint, one-shared, subset and empty sets, and FindDuplicatePairs ranking, threshold 1.0, ordering and no-overlap silence; CLI tests cover the text table, JSON with jq, --threshold 1.0, --limit, --status all, an empty repo, --relate writing both sides and staging it, no writes without --relate, and bad --threshold/--limit/--status/--format plus a positional argument. Verified in a temp repo with 1 Fix login bug, 2 Fix the login bug, 3 Add dark mode, 4 Bug in login flow and 5 a closed Fix login bug: default finding reported #1 ~ #2 at 1.00 and #1/#2 ~ #4 at 0.50, omitted #3 and closed #5; --threshold 1.0 left only #1 ~ #2; --status all added #5; --limit 1 kept the top pair; --relate wrote #1 duplicates #2 and #2 duplicates #1 and staged both with auto_stage on; check stayed clean; the real repo found none. go test ./..., make fmt-check and make lint (go vet + golangci-lint, 0 issues) pass. README, .issues/.agent.md and the skill Quick Reference are updated.
