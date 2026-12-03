@@ -1,7 +1,7 @@
 ---
 id: 58
 title: Design and add parent field with children listing and epic closure hints
-status: open
+status: closed
 priority: low
 labels:
     - enhancement
@@ -13,6 +13,7 @@ relations:
         - 63
 created: "2026-12-03"
 updated: "2026-12-03"
+closed: "2026-12-03"
 ---
 
 ## 来源
@@ -51,3 +52,17 @@ beads 的层级 ID（bd-a3f8.1）、parent-child 依赖、bd children、bd epic 
 
 ## 风险
 破坏「4 种关系」的简洁契约；需要在 README 明确 parent 不是关系，而是结构字段。建议先与维护者确认。
+
+## Note 2026-12-03
+
+## 决策
+
+结论：本轮不引入 parent/children/epic（方案 D 的近亲：保持 4 种关系，不做结构字段）。
+
+理由：
+1. 契约风险大于收益。本项目刻意只有 4 种关系（blocks/depends-on/related-to/duplicates），parent 会成为第 5 个结构字段，并让关闭语义多一层门禁；本 issue 的风险段要求先与维护者确认，该确认没有发生。
+2. 没有可验证的需求。全库 64 个 issue 都不需要拆分；判定原则第 4 条要求复杂度必须换来可验证的能力，而不是为了对齐 beads。没有一个大 issue 需要子项，children 查询就没有使用者。
+3. 现有替代足够。先后用 depends-on 表达（子项 depends-on 父项）已经在 next/blocked/graph 里工作；分类用 label 即可，不需要 schema 变更。这吸收了方案 B/C 的可用部分，但没有把父子混进关闭门禁。
+4. 重新评估条件：至少一个 issue 的正文列出 3 个以上可独立关闭的子任务，且维护者确认 schema 扩展。届时优先方案 A（parent int，children 由扫描得出），按本 issue 的实现步骤 1-7 落地。
+
+验收标准中依赖「若采纳 A」的条目不适用；#63 的处理方式明确允许每项结论为「不引入」。
