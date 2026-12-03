@@ -8,6 +8,8 @@ labels:
     - from-beads
     - batch-1
 relations:
+    blocks:
+        - 62
     related-to:
         - 45
         - 46

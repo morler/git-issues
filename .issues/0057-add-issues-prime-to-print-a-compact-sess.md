@@ -9,6 +9,8 @@ labels:
     - batch-2
     - cli
 relations:
+    depends-on:
+        - 48
     related-to:
         - 62
 created: "2026-12-03"

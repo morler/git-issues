@@ -8,6 +8,8 @@ labels:
     - from-beads
     - batch-1
 relations:
+    blocks:
+        - 56
     related-to:
         - 61
 created: "2026-12-03"

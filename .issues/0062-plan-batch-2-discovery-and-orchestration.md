@@ -8,6 +8,8 @@ labels:
     - from-beads
     - batch-2
 relations:
+    depends-on:
+        - 61
     related-to:
         - 52
         - 53
