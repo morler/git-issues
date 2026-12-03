@@ -62,6 +62,15 @@ issues done 1
 
 All changes are auto-staged for your next git commit.
 
+## Building
+
+`make build` injects the version with `-X`, using `git describe --tags --always --dirty`
+and the short commit hash. A repository without tags still builds: `git describe` fails
+there, so the version falls back to the short commit hash (and then to `dev`) rather
+than leaving an empty version that breaks `issues --version`. A plain `go build ./cmd/issues` keeps
+`version = "dev"`; `issues version` then falls back to Go's built-in VCS stamping,
+while `issues --version` reports exactly what the link step injected.
+
 ## How It Works
 
 Each issue is a Markdown file in `.issues/`:

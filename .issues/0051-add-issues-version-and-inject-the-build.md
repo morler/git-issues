@@ -1,7 +1,7 @@
 ---
 id: 51
 title: Add issues version and inject the build version via ldflags
-status: open
+status: closed
 priority: high
 labels:
     - enhancement
@@ -14,6 +14,7 @@ relations:
         - 61
 created: "2026-12-03"
 updated: "2026-12-03"
+closed: "2026-12-03"
 ---
 
 ## 来源
@@ -50,3 +51,7 @@ cmd/issues/main.go 只有 cmd.Execute()；cmd/root.go 没有 Version 字段；Ma
 
 ## 注意
 不要自动打 tag 或发布；#35 负责 release 流程本身，本 issue 只接上版本号管道。
+
+## Note 2026-12-03
+
+Closed: `issues version [--format text|json]` reports version, commit and Go build information, and cobra's --version/-v now works. version/commit are package-level vars in cmd/version.go injected by the Makefile via `-X github.com/steviee/git-issues/cmd.version=...`; they must stay var assigned to rootCmd.Version rather than const, or -X and the link step silently do nothing. rootCmd.Version is set to version plus commit only when commit is injected, because cobra only registers --version when Version is non-empty (the issue text assumed this came for free). --version reports exactly the link-time value; the debug.ReadBuildInfo fallback reads vcs.revision and vcs.modified and is reserved for `issues version`, so a plain `go build ./cmd/issues` still prints "issues version dev (dev)" while `issues version` falls back to Go's built-in VCS stamping as designed. A repo without tags needed a second fix: `git describe --tags --always --dirty` fails when no tag exists, which left VERSION empty and made --version error out. The Makefile now falls back to `git rev-parse --short HEAD` and then `dev`, so an untagged repo builds with the commit hash. --format json emits fixed fields version, commit, go_version, modified; there is no null. Unknown formats are rejected with the invalid format message. install reuses build, so the installed binary carries the same version. No tag is created and nothing is published; the release process itself stays with #35. Verified: plain `go build` gives `issues version dev`; `make build` gives `issues version c5c797c-dirty (c5c797c)`; `make build VERSION=v9.9.9 COMMIT=deadbee` gives `issues version v9.9.9 (deadbee)`; an untagged repo gives `issues version 54bb164 (54bb164)`; jq reads the JSON. README's Install section documents that make build carries the version and that a tagless repo falls back to the hash.

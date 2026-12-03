@@ -1,5 +1,11 @@
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || git rev-parse --short HEAD 2>/dev/null || echo dev)
+COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
+
+# -X only takes effect on a variable, not a constant or an inlined copy, so
+# cmd.version and cmd.commit must stay package-level vars assigned to
+# rootCmd.Version; see cmd/version.go.
 build:
-	go build -o issues ./cmd/issues
+	go build -ldflags "-X github.com/steviee/git-issues/cmd.version=$(VERSION) -X github.com/steviee/git-issues/cmd.commit=$(COMMIT)" -o issues ./cmd/issues
 
 install: build
 	cp issues /usr/local/bin/issues
