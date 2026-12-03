@@ -159,6 +159,10 @@ In batch calls, put `--` before a value that starts with a dash, otherwise it is
 | `issues labels [--sort count\|alpha]` | List all labels with frequency |
 | `issues board [--priority P] [--label L]` | Interactive Kanban board |
 | `issues version [--format F]` | Version, commit and Go build info (formats: text, json) |
+| `issues export [--output F] [filters] [--format F]` | Export issues as JSONL including the body (formats: json) |
+| `issues import [--file P]` | Upsert issues from JSONL by ID (default .issues/import.jsonl; `-` for stdin) |
+
+`issues export` writes one JSON object per line with the body, and `issues import` upserts by ID: only a strictly newer `updated` overwrites, an equal date keeps local (tie), an older date is skipped (stale), and an occupied ID whose title differs is reported as a conflict rather than overwritten. This is not a backup scheme: git is. export exists for interop and migration, and dates are day-precision, so same-day changes stay local and cross-machine sync still needs review.
 
 ## Filtering & Sorting
 

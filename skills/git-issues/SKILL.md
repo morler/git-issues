@@ -37,6 +37,8 @@ issues list --label-pattern 'tech-*'     # Label glob
 issues list --title-contains auth        # Case-insensitive title search
 issues list --limit 5                    # First N after sorting
 issues show <ID>                         # Full issue details
+issues note <ID> "text"                 # Append a dated ## Note section to the body
+issues board [--priority P] [--label L]  # Interactive Kanban board
 issues next                              # Next unblocked, highest-priority issue
 issues claim <ID>                        # Mark as in-progress
 issues done <ID>                         # Close issue
@@ -58,6 +60,15 @@ issues graph --open-only                 # Dependency tree
 issues graph --layers                    # Topological layers (parallel per layer)
 issues graph --dot                       # Graphviz: issues graph --dot | dot -Tsvg
 issues prime                            # SessionStart context: next, counts, workflow
+issues export --format json             # JSONL with body (interop, not backup)
+issues import [--file P]                 # upsert by ID; - for stdin
+issues batch close --label <label>       # close all matching issues
+issues batch set priority high --label <label>  # set field on all matching
+issues edit <ID>                         # edit the raw Markdown in $EDITOR
+issues labels [--sort count|alpha]       # all labels with frequency
+issues stats [--label-limit N]           # status, priority, label counts
+issues unrelate <ID> blocks <ID>         # remove a relation
+issues version [--format json]           # version, commit and Go build info
 ```
 
 If `issues` is not in PATH, use the full path: `~/go/bin/issues`.
