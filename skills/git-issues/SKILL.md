@@ -55,6 +55,8 @@ issues history <ID>                      # Commits touching one issue (--follow)
 issues history <ID> --patch              # With the diff
 issues history <ID> --limit 1            # Newest commit only
 issues graph --open-only                 # Dependency tree
+issues graph --layers                    # Topological layers (parallel per layer)
+issues graph --dot                       # Graphviz: issues graph --dot | dot -Tsvg
 ```
 
 If `issues` is not in PATH, use the full path: `~/go/bin/issues`.

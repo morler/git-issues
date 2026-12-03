@@ -115,9 +115,11 @@ Filename format: `0001-fix-login-bug.md` (zero-padded ID + slug, never changes).
 |---------|-------------|
 | `issues relate <id> <relation> <target-id>` | Add relation (blocks, depends-on, related-to, duplicates) |
 | `issues unrelate <id> <relation> <target-id>` | Remove relation |
-| `issues graph [--open-only] [--root <id>]` | Show dependency graph |
+| `issues graph [--open-only] [--root <id>] [--layers \| --dot]` | Show dependency graph, topological layers, or Graphviz DOT |
 
 Relations are always bidirectional: `issues relate 1 blocks 2` also writes `depends-on: [1]` to issue #2.
+
+`--layers` renders a Kahn topological layering of the visible subgraph: Layer 0 is work with no open or in-progress blocks prerequisite, same-layer issues can run in parallel, and a remainder that cannot be peeled is printed once as a `Cycle:` section instead of looping. `--dot` emits Graphviz DOT (`issues graph --dot | dot -Tsvg > graph.svg`); it shows structure only, not scheduling layers. The two flags are mutually exclusive, both combine with `--root`, and the default output is unchanged.
 
 `--label` matches any of the given labels (OR); `--label-all` requires every one (AND). Both can be combined. `--label-pattern` is a `path.Match` glob such as `tech-*`. `--limit` truncates after sorting, so the result is deterministic.
 
