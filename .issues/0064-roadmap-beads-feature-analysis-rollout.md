@@ -1,7 +1,7 @@
 ---
 id: 64
 title: 'Roadmap: beads feature analysis rollout'
-status: open
+status: closed
 priority: medium
 labels:
     - roadmap
@@ -13,6 +13,7 @@ relations:
         - 63
 created: "2026-12-03"
 updated: "2026-12-03"
+closed: "2026-12-03"
 ---
 
 ## 背景
@@ -35,3 +36,7 @@ updated: "2026-12-03"
 2. 不引入 AI 或网络依赖。
 3. 新行为走新旗标，默认输出保持兼容。
 4. 复杂度必须换来可验证的能力，不能只为了对齐 beads。
+
+## Note 2026-12-03
+
+Closed: all three batches are closed and the roadmap has nothing left to schedule. Batch 1 (#61): #45 orphans, #46 note, #47 cycle rejection, #48 stats, #49 list filters plus new --body-file/--silent, #50 history and #51 version. Batch 2 (#62): #54 suggest/claim next, #53 stale, #57 prime, #55 find-duplicates, #56 graph layers/DOT and #52 export/import. Batch 3 (#63): #58 parent/children decided against, #59 defer-until landed, #60 ID collisions resolved as plain integers plus new --id and check as the merge gate. Each step landed as its own commit with a ## Note recorded before issues done. The deliberately excluded set is unchanged and still recorded here: formulas/molecules/protos/wisps/gates, serve/sync/federation/Dolt, the events journal and provenance, custom status classes and issue types, routing/multi-repo/merge-slot/swarm/reclaim, the memory system, the query DSL, --metadata arbitrary JSON and the human queue commands. The four judgement principles held: git-native with no daemon and no database, no AI and no network dependency, new behaviour behind new flags with default output unchanged, and complexity only where it buys a verifiable capability. Docs now cover every runnable command: README and .issues/.agent.md gained export/import, SKILL.md gained note, board and the rest, and all three state the defer and ID decisions. Verified: go run ./cmd/issues --help minus issues/completion/help has no missing entry in any of the three docs; make fmt-check, make lint (go vet + golangci-lint, 0 issues), go test ./... and issues check (No problems found, database consistent) all pass. No tag and no publish: the release process stays with #35.
