@@ -132,6 +132,7 @@ Designed for AI agent workflows with machine-readable output:
 | `issues done <id> [--force]` | Close the issue (respects open blockers) |
 | `issues blocked [id]` | List blocked issues or show blockers for one issue |
 | `issues check [--fix]` | Verify database consistency, optionally auto-fix |
+| `issues stats [--label-limit N] [--format F]` | Status, priority and label breakdowns plus ready/blocked (formats: text, json) |
 | `issues orphans [--format F]` | Open issues referenced by commits (formats: text, json) |
 | `issues history <id> [--patch] [--limit N] [--format F]` | Commit history of one issue (formats: text, json) |
 
@@ -150,6 +151,7 @@ In batch calls, put `--` before a value that starts with a dash, otherwise it is
 |---------|-------------|
 | `issues labels [--sort count\|alpha]` | List all labels with frequency |
 | `issues board [--priority P] [--label L]` | Interactive Kanban board |
+| `issues version [--format F]` | Version, commit and Go build info (formats: text, json) |
 
 ## Filtering & Sorting
 

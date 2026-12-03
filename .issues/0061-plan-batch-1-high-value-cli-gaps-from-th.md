@@ -1,7 +1,7 @@
 ---
 id: 61
 title: 'Plan: batch 1 — high-value CLI gaps from the beads comparison'
-status: open
+status: closed
 priority: high
 labels:
     - plan
@@ -21,6 +21,7 @@ relations:
         - 64
 created: "2026-12-03"
 updated: "2026-12-03"
+closed: "2026-12-03"
 ---
 
 ## 目标
@@ -46,3 +47,7 @@ updated: "2026-12-03"
 - [ ] 7 个步骤全部 closed 且 done 记录在各自 issue。
 - [ ] README 与 .issues/.agent.md 的命令清单同步更新。
 - [ ] issues check --fix 通过。
+
+## Note 2026-12-03
+
+Closed: all seven batch-1 steps are closed — #47 cycle detection, #46 note, #45 orphans, #48 stats, #49 list filters plus new --body-file/--silent, #50 history and #51 version — each landed as its own commit and recorded a ## Note before issues done. The completion-definition audit found one real gap: README's command table and .issues/.agent.md were missing stats and version (and the agent list also lacked edit, reopen, unrelate and labels), so the claim that docs were synced was wrong. Both files now list every project command; the only help entries not documented are the binary name and cobra's built-in completion/help, which this repo does not own. `issues check --fix` reports No problems found. Verified: `go run ./cmd/issues --help` command set minus issues/completion/help has no missing entry in README or .agent.md; make fmt-check, make lint (go vet + golangci-lint, 0 issues) and go test ./... pass. The stated ordering constraint held: #47 landed before #56, which is still blocked by #47 until batch 2 starts. #62 stays blocked by #61 until this close, and unblocks now.
