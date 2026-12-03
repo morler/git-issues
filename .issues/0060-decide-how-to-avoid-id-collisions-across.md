@@ -1,7 +1,7 @@
 ---
 id: 60
 title: Decide how to avoid ID collisions across parallel branches and worktrees
-status: open
+status: closed
 priority: low
 labels:
     - enhancement
@@ -14,6 +14,7 @@ relations:
         - 52
 created: "2026-12-03"
 updated: "2026-12-03"
+closed: "2026-12-03"
 ---
 
 ## 来源
@@ -45,3 +46,7 @@ internal/issue/id.go:23 NextID 扫描 .issues/ 文件名取最大 ID + 1；两�
 
 ## 注意
 这是设计任务，允许结论是「保持现状 + 强化文档」。不要为了对齐 beads 而引入复杂度。
+
+## Note 2026-12-03
+
+Closed: decision is option A. IDs stay plain integers (0001, 0002, …): sortability and readability beat hash IDs, and an unreadable ID is worse than a merge conflict. Why not B/C: both break the numeric ID contract. relations is []int, the filename prefix is the fallback source of truth, and a hash would force []string plus a full migration of all 64 issue files and every relation; the issue forbids adding complexity to match beads. Why not D: D keeps only the existing checkDuplicateIDs, which reports after the merge but still leaves two files fighting over one number with no supported way out. A is the smallest change that makes the collision loud at creation time and still keeps check as the merge gate. No automatic rebase: renumbering is a human call. Implemented: `issues new --id N`; 0 and negative are rejected as invalid --id before any write; an occupied ID is refused with `refusing to create #N: ID already in use`, including an ID that exists only as a corrupted file, because the filename keeps reserving it; a free ID past the max is accepted and the next default allocation continues from the new max. issue.EnsureIDFree is read-only and exported, so the guard is testable and cannot drift from the sequential scan it sits beside. check keeps duplicate-ID detection unchanged: it reports each duplicate once and names every file, and --fix still does not resolve duplicates, because deleting or renumbering one side (and every relation pointing at it) is a human decision. Docs: README worktree section, .issues/.agent.md and the skill Quick Reference now state the decision, that IDs are integers and never reused, that check is the merge gate, and the habit: run issues check immediately after merging, before the next issues new. Verified in a temp repo: new --title One gave #1; new --title Seven --id 7 gave #7; the next default new gave #8; a second --id 7 failed with the conflict message and exit 1 and wrote no file; --id 0 and --id -1 failed as invalid; --id 20 was accepted and the next default gave #21; check stayed `No problems found. Database is consistent.`; list showed 1 7 8 20 21. A hand-merged two-branch fixture that both wrote 0002 was still detected: `✗ Duplicate ID #2 in files: 0002-from-a.md, 0002-from-b.md`, and --fix left it reported with exit 1, which is the documented human-decision boundary. go test ./... passes (new table test for EnsureIDFree covering free, occupied, corrupted, empty and missing-dir cases), make fmt-check and make lint (go vet + golangci-lint, 0 issues) pass. No tag, no publish, no auto-rebase.

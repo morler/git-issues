@@ -256,6 +256,8 @@ This prevents ID collisions from parallel `issues new`. Additional tips:
 - **Only modify your claimed issue** from a feature branch
 - **Run `issues check --fix` after merging** — repairs any broken relations
 
+Chain: IDs stay plain integers (0001, 0002, …): sortability and readability beat hash IDs, and an unreadable ID is worse than a merge conflict. The ID is the filename prefix and are never reused, so `issues check` is the merge gate: it reports every duplicate ID and names each file. `issues check --fix` does not resolve duplicates, because which file to renumber (and every relation pointing at it) is a human decision. `issues new --id N` is the escape hatch for parallel branches: it refuses an occupied ID instead of writing a second file with the same number, and it never rebases automatically. Run `issues check` immediately after merging, before the next `issues new`.
+
 ## Configuration
 
 `.issues/.config.yml`:

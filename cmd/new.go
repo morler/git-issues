@@ -20,6 +20,7 @@ func init() {
 	newCmd.Flags().StringSliceP("label", "l", nil, "Labels (repeatable)")
 	newCmd.Flags().StringP("body", "b", "", "Issue body")
 	newCmd.Flags().String("body-file", "", "Read the issue body from a file (- for standard input)")
+	newCmd.Flags().Int("id", 0, "Assign this ID explicitly instead of the next sequential one")
 	newCmd.Flags().Bool("silent", false, "Only print the created issue ID")
 	newCmd.Flags().IntSlice(issue.RelationBlocks, nil, "IDs this issue blocks (repeatable)")
 	newCmd.Flags().IntSlice(issue.RelationDependsOn, nil, "IDs this issue depends on (repeatable)")
@@ -58,6 +59,7 @@ var newCmd = &cobra.Command{
 		labels, _ := cmd.Flags().GetStringSlice("label")
 		body, _ := cmd.Flags().GetString("body")
 		bodyFile, _ := cmd.Flags().GetString("body-file")
+		explicitID, _ := cmd.Flags().GetInt("id")
 		hasBodyFile := cmd.Flags().Changed("body-file")
 		silent, _ := cmd.Flags().GetBool("silent")
 		blocks, _ := cmd.Flags().GetIntSlice(issue.RelationBlocks)
@@ -97,9 +99,23 @@ var newCmd = &cobra.Command{
 			return err
 		}
 
+		// --id is the one escape hatch for parallel branches: leave the
+		// sequential scan alone, but refuse an occupied ID so a collision is a
+		// loud error here instead of a silent duplicate that check has to find
+		// after the merge. No automatic rebase: deciding what to renumber is a
+		// human call.
 		nextID, err := issue.NextID(issuesDir)
 		if err != nil {
 			return err
+		}
+		if cmd.Flags().Changed("id") {
+			if explicitID <= 0 {
+				return fmt.Errorf("invalid --id %d, must be > 0", explicitID)
+			}
+			if err := issue.EnsureIDFree(issuesDir, explicitID); err != nil {
+				return err
+			}
+			nextID = explicitID
 		}
 
 		if labels == nil {

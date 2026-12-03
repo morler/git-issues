@@ -311,6 +311,8 @@ issues close <ID> --wontfix --reason "Superseded by #15"
 Only create new issues on `main`. Update existing issues from any branch.
 After merging, run `issues check --fix` to repair any inconsistencies.
 
+IDs stay plain integers and are never reused, so `issues check` is the merge gate: it reports every duplicate ID and names each file, while `--fix` does not resolve duplicates because renumbering is a human decision. `issues new --id N` refuses an occupied ID instead of writing a second file with the same number, and never rebases automatically; run `issues check` immediately after merging.
+
 ### No .issues/ directory in the project
 ```bash
 issues init          # Creates .issues/ with config and agent docs
