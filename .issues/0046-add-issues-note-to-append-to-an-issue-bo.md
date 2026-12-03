@@ -1,7 +1,7 @@
 ---
 id: 46
 title: Add issues note to append to an issue body
-status: open
+status: closed
 priority: high
 labels:
     - enhancement
@@ -13,6 +13,7 @@ relations:
         - 61
 created: "2026-12-03"
 updated: "2026-12-03"
+closed: "2026-12-03"
 ---
 
 ## 来源
@@ -50,3 +51,7 @@ beads 的 bd note（追加到 notes）与 bd comment（独立评论流）。本�
 
 ## 注意
 close --reason 已经写 ## Closed；note 与其保持同样的标题层级与空行风格，避免正文格式分裂。
+
+## Note 2026-12-03
+
+Closed: `issues note <id> [text...]` appends a dated note to the body. Input is exactly one of positional words, `--stdin`, or `--file <path>` (`-` reads stdin); mixing text with `--stdin`/`--file` is refused, as are blank content and an unknown ID, and none of those cases touch the file. Notes stay in ascending date order: Save stamps updated with today, so a note written days after an earlier one would otherwise read out of order; same-day notes append after the last note of that date, an older date is inserted before newer sections, and a human-written `## Notes` heading is left alone. Exactly one blank line separates sections and the body ends with a single newline, matching the `## Closed` layout from `close --reason`. Verified: positional and piped input produce identical sections, two notes yield two dated headings, a body without a trailing newline gains no extra blank line, and `check` stays clean. README and `.issues/.agent.md` document the new command.

@@ -94,6 +94,7 @@ Filename format: `0001-fix-login-bug.md` (zero-padded ID + slug, never changes).
 | `issues new --title "..." [--priority P] [--label L] [--body "..."]` | Create a new issue |
 | `issues list [--status S] [--priority P] [--label L] [--format F]` | List issues (formats: table, json, ids) |
 | `issues show <id> [--format F]` | Show issue details (formats: text, json) |
+| `issues note <id> [text...] [--stdin] [--file P]` | Append a dated `## Note YYYY-MM-DD` section to the body |
 | `issues edit <id>` | Edit issue in `$EDITOR` |
 | `issues close <id> [--wontfix] [--reason "..."] [--force]` | Close an issue |
 | `issues reopen <id>` | Reopen a closed issue |
