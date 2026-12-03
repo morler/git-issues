@@ -1,7 +1,7 @@
 ---
 id: 53
 title: Add issues stale to list issues not updated in N days
-status: open
+status: closed
 priority: medium
 labels:
     - enhancement
@@ -13,6 +13,7 @@ relations:
         - 62
 created: "2026-12-03"
 updated: "2026-12-03"
+closed: "2026-12-03"
 ---
 
 ## 来源
@@ -47,3 +48,7 @@ beads 的 bd stale --days 30，用于找出 in_progress 但长期无活动、以
 
 ## 注意
 不要引入 defer/贪睡语义，那是 b3_defer 的范围。
+
+## Note 2026-12-03
+
+Closed: `issues stale [--days N] [--status S] [--format text|json]` finds issues that have gone quiet. updated has day precision only, so both sides are reduced to midnight and the comparison is between calendar dates: an issue is stale when today minus updated is at least --days. A late-evening update therefore is not counted as idle for part of a day, and an issue at exactly N days is included. --days defaults to 30 and must be greater than 0; one issue with a malformed date is warned about and skipped rather than aborting the scan, because that is a data defect for issues check. The default set is open and in-progress; --status overrides it with a single status or all. Output is oldest first (tie-broken by ID) and reuses the list table via printTable. --format json mirrors list: fixed Issue fields, [] not null when empty. Text with no matches prints "No stale issues found (not updated in N+ days)." No defer or snooze semantics: that is #59 scope. Read-only: no writes, no staging. The clock is the injectable package-level staleNow var, so tests assert the day boundary at a fixed date instead of depending on when the suite runs. Verified in a temp repo with a 60-day-old open issue, a 30-day-old in-progress one, a recent open one, and 60-day-old closed and wontfix ones: the default lists the 60-day and 30-day pending issues and excludes the recent and closed; --days 30 --status all adds the closed and wontfix; --status closed lists only that; --days 365 prints the no-match message; --days 0, an unknown status and an unknown format error before any load; jq reads [1,3]; an empty repo prints the no-match message and []. The real repo reports no stale issues at 30 days. README, .issues/.agent.md and the skill Quick Reference are updated.

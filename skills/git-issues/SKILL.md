@@ -49,6 +49,7 @@ issues set <ID> label +feature           # Add label
 issues relate <ID> blocks <ID>           # Add dependency
 issues blocked                           # Show blocked issues
 issues orphans                           # Open issues referenced by commits
+issues stale [--days N]                  # Open/in-progress not updated in N+ days
 issues history <ID>                      # Commits touching one issue (--follow)
 issues history <ID> --patch              # With the diff
 issues history <ID> --limit 1            # Newest commit only
