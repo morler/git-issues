@@ -43,6 +43,8 @@ issues next                              # Next unblocked, highest-priority issu
 issues claim <ID>                        # Mark as in-progress
 issues done <ID>                         # Close issue
 issues reopen <ID>                       # Reopen closed issue
+issues defer <ID> [--until DATE]         # snooze from next; no DATE means until undefer
+issues undefer <ID>                      # wake up now
 issues new -t "Title" -p high -l bug     # Create new issue
 issues new -t "Title" --body-file notes.md   # Body from file (- for stdin)
 issues new -t "Title" --silent               # Print only the new ID
@@ -72,6 +74,8 @@ issues version [--format json]           # version, commit and Go build info
 ```
 
 If `issues` is not in PATH, use the full path: `~/go/bin/issues`.
+
+deferred is not blocked: next and list hide deferred issues until due; `list --include-deferred` shows them, and the check is read-only so no file is rewritten.
 
 ---
 

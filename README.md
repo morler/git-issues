@@ -107,6 +107,8 @@ Filename format: `0001-fix-login-bug.md` (zero-padded ID + slug, never changes).
 | `issues edit <id>` | Edit issue in `$EDITOR` |
 | `issues close <id> [--wontfix] [--reason "..."] [--force]` | Close an issue |
 | `issues reopen <id>` | Reopen a closed issue |
+| `issues defer <id> [--until DATE] [--reason "..."]` | Snooze: hide from next until DATE, or permanently |
+| `issues undefer <id> [--reason "..."]` | Wake a deferred issue up now |
 | `issues set <id> <field> <value>` | Set priority, status, title, or label |
 
 ### Relations
@@ -163,6 +165,8 @@ In batch calls, put `--` before a value that starts with a dash, otherwise it is
 | `issues import [--file P]` | Upsert issues from JSONL by ID (default .issues/import.jsonl; `-` for stdin) |
 
 `issues export` writes one JSON object per line with the body, and `issues import` upserts by ID: only a strictly newer `updated` overwrites, an equal date keeps local (tie), an older date is skipped (stale), and an occupied ID whose title differs is reported as a conflict rather than overwritten. This is not a backup scheme: git is. export exists for interop and migration, and dates are day-precision, so same-day changes stay local and cross-machine sync still needs review.
+
+`issues defer` hides an issue from next without calling it abandoned. deferred is not blocked: blocked means an open dependency exists, deferred means a human asked for silence, and the two stay separable. Without --until the issue is deferred until `issues undefer`; with --until it wakes up on its own, because `now >= defer-until` counts as due and the check runs on every read, so no file is rewritten and there is no background task. Dates use day precision (YYYY-MM-DD), so the wake-up is at local midnight and a defer-until equal to today is already due. `--until` accepts YYYY-MM-DD, `+Nd`, `+Nw` or `tomorrow`; anything else errors before any write. This is not a status: the issue stays open and state is derived at read time. `list` and `next` hide deferred issues by default; `list --include-deferred` shows them, and `issues stats` counts them in a `deferred` bucket that never overlaps blocked.
 
 ## Filtering & Sorting
 

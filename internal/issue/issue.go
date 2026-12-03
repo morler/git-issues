@@ -38,15 +38,17 @@ type Relations struct {
 }
 
 type Issue struct {
-	ID        int       `yaml:"id" json:"id"`
-	Title     string    `yaml:"title" json:"title"`
-	Status    string    `yaml:"status" json:"status"`
-	Priority  string    `yaml:"priority" json:"priority"`
-	Labels    []string  `yaml:"labels" json:"labels"`
-	Relations Relations `yaml:"relations,omitempty" json:"relations,omitempty"`
-	Created   string    `yaml:"created" json:"created"`
-	Updated   string    `yaml:"updated" json:"updated"`
-	Closed    string    `yaml:"closed,omitempty" json:"closed,omitempty"`
+	ID         int       `yaml:"id" json:"id"`
+	Title      string    `yaml:"title" json:"title"`
+	Status     string    `yaml:"status" json:"status"`
+	Priority   string    `yaml:"priority" json:"priority"`
+	Labels     []string  `yaml:"labels" json:"labels"`
+	Relations  Relations `yaml:"relations,omitempty" json:"relations,omitempty"`
+	Created    string    `yaml:"created" json:"created"`
+	Updated    string    `yaml:"updated" json:"updated"`
+	Closed     string    `yaml:"closed,omitempty" json:"closed,omitempty"`
+	Deferred   bool      `yaml:"deferred,omitempty" json:"deferred,omitempty"`
+	DeferUntil string    `yaml:"defer-until,omitempty" json:"defer-until,omitempty"`
 
 	Body     string `yaml:"-" json:"-"`
 	FilePath string `yaml:"-" json:"-"`
@@ -151,6 +153,13 @@ func Validate(issue *Issue) error {
 	}
 	if _, err := time.Parse("2006-01-02", issue.Created); err != nil {
 		return fmt.Errorf("invalid created date %q, must be YYYY-MM-DD", issue.Created)
+	}
+	// defer-until has day precision, like created and updated: a timestamp
+	// would imply an ordering the rest of the schema does not have.
+	if issue.DeferUntil != "" {
+		if _, err := time.Parse("2006-01-02", issue.DeferUntil); err != nil {
+			return fmt.Errorf("invalid defer-until %q, must be YYYY-MM-DD", issue.DeferUntil)
+		}
 	}
 	return nil
 }

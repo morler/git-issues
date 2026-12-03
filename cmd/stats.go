@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/steviee/git-issues/internal/issue"
 
@@ -45,6 +46,7 @@ type statsReport struct {
 	ByLabel    []labelStat    `json:"by_label"`
 	Ready      int            `json:"ready"`
 	Blocked    int            `json:"blocked"`
+	Deferred   int            `json:"deferred"`
 }
 
 var statsCmd = &cobra.Command{
@@ -127,6 +129,13 @@ func buildStats(issues []*issue.Issue, labelLimit int) statsReport {
 		if iss.Status != issue.StatusOpen && iss.Status != issue.StatusInProgress {
 			continue
 		}
+
+		// deferred is neither ready nor blocked: it is hidden until its own
+		// read-time wake-up, and that is a separate bucket from blocked.
+		if issue.DeferredOn(iss, time.Now()) {
+			report.Deferred++
+			continue
+		}
 		if issue.IsReady(iss, issueMap) {
 			report.Ready++
 		} else {
@@ -175,6 +184,7 @@ func printStats(report statsReport) {
 
 	fmt.Printf("Ready:   %d\n", report.Ready)
 	fmt.Printf("Blocked: %d\n", report.Blocked)
+	fmt.Printf("Deferred: %d\n", report.Deferred)
 }
 
 // printGroup prints one fixed-order count table.

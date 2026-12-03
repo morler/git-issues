@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"time"
 
 	"github.com/steviee/git-issues/internal/issue"
 
@@ -14,6 +15,7 @@ func init() {
 	nextCmd.Flags().String("priority", "", "Minimum priority (low|medium|high|critical)")
 	nextCmd.Flags().StringSlice("label", nil, "Filter by label (OR logic)")
 	nextCmd.Flags().String("format", "text", "Output format (text|json)")
+	nextCmd.Flags().Bool("include-deferred", false, "Include deferred issues (default hides them until due)")
 	rootCmd.AddCommand(nextCmd)
 }
 
@@ -29,6 +31,7 @@ var nextCmd = &cobra.Command{
 
 		minPriority, _ := cmd.Flags().GetString("priority")
 		labels, _ := cmd.Flags().GetStringSlice("label")
+		includeDeferred, _ := cmd.Flags().GetBool("include-deferred")
 
 		issues, err := issue.LoadAll(issuesDir)
 		if err != nil {
@@ -55,6 +58,12 @@ var nextCmd = &cobra.Command{
 
 			// Check label filter
 			if len(labels) > 0 && !hasAnyLabel(iss.Labels, labels) {
+				continue
+			}
+
+			// deferred is not blocked: it is hidden until its own read-time
+			// wake-up, so next skips it unless the caller asks otherwise.
+			if !includeDeferred && issue.DeferredOn(iss, time.Now()) {
 				continue
 			}
 

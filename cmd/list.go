@@ -7,6 +7,7 @@ import (
 	"path"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/steviee/git-issues/internal/issue"
 
@@ -20,6 +21,7 @@ func init() {
 	listCmd.Flags().Int("blocks", 0, "Filter issues that block this ID")
 	listCmd.Flags().Int("depends-on", 0, "Filter issues that depend on this ID")
 	listCmd.Flags().Int("limit", 0, "Show at most N issues after sorting (0 for no limit)")
+	listCmd.Flags().Bool("include-deferred", false, "Include deferred issues in the result")
 	listCmd.Flags().StringSlice("label-all", nil, "Filter by labels (AND logic, repeatable)")
 	listCmd.Flags().String("label-pattern", "", "Filter by label glob (e.g. tech-*)")
 	listCmd.Flags().String("title-contains", "", "Filter by title substring (case-insensitive)")
@@ -87,15 +89,16 @@ var listCmd = &cobra.Command{
 
 // filterOptions collects the `issues list` filter flags.
 type filterOptions struct {
-	status        string
-	priority      string
-	labels        []string
-	labelsAll     []string
-	labelPattern  string
-	titleContains string
-	blocksID      int
-	dependsOnID   int
-	limit         int
+	status          string
+	priority        string
+	labels          []string
+	labelsAll       []string
+	labelPattern    string
+	titleContains   string
+	blocksID        int
+	dependsOnID     int
+	limit           int
+	includeDeferred bool
 }
 
 var validSorts = []string{"priority", "id", "updated", "created"}
@@ -140,6 +143,7 @@ func filterOptionsFromFlags(cmd *cobra.Command) filterOptions {
 	opts.labelPattern, _ = cmd.Flags().GetString("label-pattern")
 	opts.titleContains, _ = cmd.Flags().GetString("title-contains")
 	opts.limit, _ = cmd.Flags().GetInt("limit")
+	opts.includeDeferred, _ = cmd.Flags().GetBool("include-deferred")
 	opts.blocksID, _ = cmd.Flags().GetInt("blocks")
 	opts.dependsOnID, _ = cmd.Flags().GetInt("depends-on")
 	return opts
@@ -158,6 +162,11 @@ func filterIssues(issues []*issue.Issue, opts filterOptions) []*issue.Issue {
 
 // matchesFilters reports whether an issue satisfies every active filter.
 func matchesFilters(iss *issue.Issue, opts filterOptions) bool {
+	// deferred is not blocked: it is hidden until its own read-time wake-up,
+	// so it drops out of every view unless --include-deferred asks for it.
+	if !opts.includeDeferred && issue.DeferredOn(iss, time.Now()) {
+		return false
+	}
 	if opts.status != "all" && iss.Status != opts.status {
 		return false
 	}
