@@ -11,6 +11,7 @@ labels:
 relations:
     related-to:
         - 62
+        - 70
 created: "2026-12-03"
 updated: "2026-12-03"
 closed: "2026-12-03"

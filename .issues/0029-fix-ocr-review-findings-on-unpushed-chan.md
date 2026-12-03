@@ -5,8 +5,12 @@ status: closed
 priority: medium
 labels:
     - bug
+relations:
+    related-to:
+        - 71
+        - 72
 created: "2026-11-20"
-updated: "2026-11-20"
+updated: "2026-12-03"
 closed: "2026-11-20"
 ---
 

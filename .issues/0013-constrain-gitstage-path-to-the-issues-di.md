@@ -5,8 +5,11 @@ status: closed
 priority: high
 labels:
     - security
+relations:
+    related-to:
+        - 72
 created: "2026-11-19"
-updated: "2026-11-20"
+updated: "2026-12-03"
 closed: "2026-11-20"
 ---
 
