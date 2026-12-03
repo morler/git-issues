@@ -49,6 +49,9 @@ issues set <ID> label +feature           # Add label
 issues relate <ID> blocks <ID>           # Add dependency
 issues blocked                           # Show blocked issues
 issues orphans                           # Open issues referenced by commits
+issues history <ID>                      # Commits touching one issue (--follow)
+issues history <ID> --patch              # With the diff
+issues history <ID> --limit 1            # Newest commit only
 issues graph --open-only                 # Dependency tree
 ```
 

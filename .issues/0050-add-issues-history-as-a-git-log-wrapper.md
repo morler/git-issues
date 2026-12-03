@@ -1,7 +1,7 @@
 ---
 id: 50
 title: Add issues history as a git log wrapper for one issue
-status: open
+status: closed
 priority: high
 labels:
     - enhancement
@@ -13,6 +13,7 @@ relations:
         - 61
 created: "2026-12-03"
 updated: "2026-12-03"
+closed: "2026-12-03"
 ---
 
 ## 来源
@@ -46,3 +47,7 @@ issue 是 Markdown 文件，文件名在创建后不变（internal/issue/slug.go
 
 ## 注意
 不要实现 issues diff：git diff 已足够，包装它只会增加维护面。
+
+## Note 2026-12-03
+
+Closed: `issues history <id> [--patch] [--limit N] [--format text|json]` wraps `git log --follow` for one issue file. The issue file is found with issue.LoadByID and converted with filepath.Rel against `git rev-parse --show-toplevel`; filenames keep their ID for life (internal/issue/slug.go), so --follow gives the complete change history, including renames. A deleted issue still has history: when LoadByID returns ErrNotFound the path is recovered from the filenames git recorded via `git log --all --name-only -- ':(glob).issues/%04d-*.md'` before falling back to the not-found error. Text output is `%h  %ad  %s` per commit, newest first, matching `--date=short`; --patch prints git's diff verbatim so hunk headers and line endings survive; --limit N is passed as `-n N` rather than applied to parsed output, so it cannot truncate a diff, and 0 means no limit. Empty results print "No history for #ID (file is not committed yet)." instead of erroring, including for an unborn branch (git rev-parse --verify --quiet HEAD guards the log call). --format json emits fixed fields [{sha,date,subject}] truncated to 7 characters and `[]` when empty; --patch with --format json is refused as mutually exclusive since a diff has no place in the fixed fields. Outside a git repository and for an unknown ID the error is explicit. Read-only: no writes, no staging. No `issues diff`: git diff is already sufficient and wrapping it only adds maintenance surface. Verified in a temp repo with two commits touching #1 and an empty commit for #2: history listed both commits for #1 and only the first for #2, --limit 1 showed the newest, --patch showed the diff, jq read the JSON, an uncommitted #3 printed the not-committed message, and the real repo lists #45's two commits. fmt-check, lint (0 issues) and go test ./... pass. README, .issues/.agent.md and the skill Quick Reference are updated.

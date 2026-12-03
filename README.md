@@ -124,6 +124,7 @@ Designed for AI agent workflows with machine-readable output:
 | `issues blocked [id]` | List blocked issues or show blockers for one issue |
 | `issues check [--fix]` | Verify database consistency, optionally auto-fix |
 | `issues orphans [--format F]` | Open issues referenced by commits (formats: text, json) |
+| `issues history <id> [--patch] [--limit N] [--format F]` | Commit history of one issue (formats: text, json) |
 
 ### Bulk Operations
 
