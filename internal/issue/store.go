@@ -77,7 +77,7 @@ func scanIssues(issuesDir string) (issueScan, error) {
 		}
 
 		path := filepath.Join(issuesDir, name)
-		iss, err := ParseFile(path)
+		iss, err := loadStoredFile(issuesDir, path)
 		scan.names = append(scan.names, name)
 		if err != nil {
 			scan.broken = append(scan.broken, BrokenFile{Path: path, Err: err})
@@ -114,19 +114,7 @@ func LoadByID(issuesDir string, id int) (*Issue, error) {
 
 func Save(issuesDir string, issue *Issue) error {
 	issue.Updated = Today()
-
-	if err := Validate(issue); err != nil {
-		return err
-	}
-
-	data := Marshal(issue)
-
-	if issue.FilePath == "" {
-		slug := GenerateSlug(issue.Title)
-		issue.FilePath = filepath.Join(issuesDir, Filename(issue.ID, slug))
-	}
-
-	return os.WriteFile(issue.FilePath, data, 0644)
+	return SaveRaw(issuesDir, issue)
 }
 
 // SaveRaw writes an issue without stamping updated. Import must preserve the
@@ -145,7 +133,7 @@ func SaveRaw(issuesDir string, issue *Issue) error {
 		issue.FilePath = filepath.Join(issuesDir, Filename(issue.ID, slug))
 	}
 
-	return os.WriteFile(issue.FilePath, data, 0644)
+	return WriteStoredFile(issuesDir, issue.FilePath, data, false)
 }
 
 func Delete(issuesDir string, id int) error {
@@ -153,5 +141,82 @@ func Delete(issuesDir string, id int) error {
 	if err != nil {
 		return err
 	}
-	return os.Remove(issue.FilePath)
+	return RemoveStoredFile(issuesDir, issue.FilePath)
+}
+
+// openStoredFile anchors I/O to the issues directory. The root can be a link,
+// but only direct, regular child files are accepted as issue files.
+func openStoredFile(dir, path string, allowNew bool) (*os.Root, string, error) {
+	name := filepath.Base(path)
+	rel, err := filepath.Rel(dir, path)
+	if err != nil || rel != name || !filepath.IsLocal(name) || name == "." {
+		return nil, "", fmt.Errorf("issue file %q is outside %s", path, dir)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, "", err
+	}
+	info, err := root.Lstat(name)
+	if err == nil && !info.Mode().IsRegular() {
+		err = fmt.Errorf("issue file %q is not a regular file", path)
+	}
+	if err != nil && (!allowNew || !errors.Is(err, os.ErrNotExist)) {
+		_ = root.Close()
+		return nil, "", err
+	}
+	return root, name, nil
+}
+
+func loadStoredFile(dir, path string) (*Issue, error) {
+	data, err := ReadStoredFile(dir, path)
+	if err != nil {
+		return nil, err
+	}
+	iss, err := Parse(string(data))
+	if err != nil {
+		return nil, fmt.Errorf("parsing %s: %w", path, err)
+	}
+	iss.FilePath = path
+	return iss, nil
+}
+
+// ReadStoredFile reads an issue's original bytes for editing or rollback.
+func ReadStoredFile(dir, path string) ([]byte, error) {
+	root, name, err := openStoredFile(dir, path, false)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = root.Close() }()
+	return root.ReadFile(name)
+}
+
+// WriteStoredFile writes issue bytes; exclusive requires a new file.
+func WriteStoredFile(dir, path string, data []byte, exclusive bool) error {
+	root, name, err := openStoredFile(dir, path, true)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+	if !exclusive {
+		return root.WriteFile(name, data, 0o644)
+	}
+	f, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return err
+	}
+	_, writeErr := f.Write(data)
+	if err := errors.Join(writeErr, f.Close()); err != nil {
+		return errors.Join(err, root.Remove(name))
+	}
+	return nil
+}
+
+// RemoveStoredFile removes a regular issue file from the issues directory.
+func RemoveStoredFile(dir, path string) error {
+	root, name, err := openStoredFile(dir, path, false)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+	return root.Remove(name)
 }

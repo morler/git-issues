@@ -67,7 +67,7 @@ func applyIssueEdit(issuesDir string, original *issue.Issue, autoStage bool) err
 		return fmt.Errorf("filename %s does not match issue #%d", name, original.ID)
 	}
 
-	draft, err := createEditDraft(original.FilePath)
+	draft, err := createEditDraft(issuesDir, original.FilePath)
 	if err != nil {
 		return err
 	}
@@ -90,18 +90,18 @@ func applyIssueEdit(issuesDir string, original *issue.Issue, autoStage bool) err
 	return syncEditedRelations(issuesDir, edited.ID, removed, false, autoStage)
 }
 
-func createEditDraft(path string) (string, error) {
-	data, err := os.ReadFile(path)
+func createEditDraft(dir, path string) (string, error) {
+	data, err := issue.ReadStoredFile(dir, path)
 	if err != nil {
 		return "", err
 	}
-	dir, err := os.MkdirTemp("", "issues-edit-*")
+	draftDir, err := os.MkdirTemp("", "issues-edit-*")
 	if err != nil {
 		return "", err
 	}
-	draft := filepath.Join(dir, filepath.Base(path))
+	draft := filepath.Join(draftDir, filepath.Base(path))
 	if err := os.WriteFile(draft, data, 0o600); err != nil {
-		_ = os.RemoveAll(dir)
+		_ = os.RemoveAll(draftDir)
 		return "", err
 	}
 	return draft, nil

@@ -370,7 +370,7 @@ func writeImportRecord(dir string, writes []*issue.Issue) error {
 			iss.FilePath = filepath.Join(dir, issue.Filename(iss.ID, issue.GenerateSlug(iss.Title)))
 			continue
 		}
-		data, err := os.ReadFile(iss.FilePath)
+		data, err := issue.ReadStoredFile(dir, iss.FilePath)
 		if err != nil {
 			return err
 		}
@@ -382,7 +382,7 @@ func writeImportRecord(dir string, writes []*issue.Issue) error {
 			if isNew {
 				return err // Only the first file can be new; nothing else was written.
 			}
-			return errors.Join(err, restoreImportFiles(writes[:i+1], originals[:i+1]))
+			return errors.Join(err, restoreImportFiles(dir, writes[:i+1], originals[:i+1]))
 		}
 	}
 	return nil
@@ -393,29 +393,21 @@ func saveImportFile(dir string, iss *issue.Issue, isNew bool) error {
 	if !isNew {
 		return issue.SaveRaw(dir, iss)
 	}
-	f, err := os.OpenFile(iss.FilePath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-	if err != nil {
-		return err
-	}
-	_, writeErr := f.Write(issue.Marshal(iss))
-	if err := errors.Join(writeErr, f.Close()); err != nil {
-		return errors.Join(err, os.Remove(iss.FilePath))
-	}
-	return nil
+	return issue.WriteStoredFile(dir, iss.FilePath, issue.Marshal(iss), true)
 }
 
-func restoreImportFiles(writes []*issue.Issue, originals [][]byte) error {
+func restoreImportFiles(dir string, writes []*issue.Issue, originals [][]byte) error {
 	var result error
 	for i := len(writes) - 1; i >= 0; i-- {
 		path := writes[i].FilePath
 		var err error
 		if originals[i] == nil {
-			err = os.Remove(path)
+			err = issue.RemoveStoredFile(dir, path)
 			if errors.Is(err, os.ErrNotExist) {
 				err = nil
 			}
-		} else if data, readErr := os.ReadFile(path); readErr != nil || string(data) != string(originals[i]) {
-			err = os.WriteFile(path, originals[i], 0o644)
+		} else if data, readErr := issue.ReadStoredFile(dir, path); readErr != nil || string(data) != string(originals[i]) {
+			err = issue.WriteStoredFile(dir, path, originals[i], false)
 		}
 		if err != nil {
 			result = errors.Join(result, fmt.Errorf("restoring %s: %w", path, err))

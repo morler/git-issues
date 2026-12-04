@@ -1,7 +1,7 @@
 ---
 id: 72
 title: Enforce the issue directory boundary before storage I/O
-status: open
+status: closed
 priority: medium
 labels:
     - security
@@ -11,7 +11,8 @@ relations:
         - 13
         - 29
 created: "2026-12-03"
-updated: "2026-12-03"
+updated: "2026-12-04"
+closed: "2026-12-04"
 ---
 
 ## 核实结果

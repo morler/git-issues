@@ -313,3 +313,62 @@ func writeIssueFile(t *testing.T, dir string, id int, title string) {
 		t.Fatal(err)
 	}
 }
+
+func TestStoredFilesRejectNonRegularEntries(t *testing.T) {
+	dir := t.TempDir()
+	writeIssueFile(t, dir, 1, "Regular")
+	path := filepath.Join(dir, "0002-link.md")
+	if err := os.Symlink("missing.md", path); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	issues, broken, err := LoadWithBroken(dir)
+	if err != nil || len(issues) != 1 || len(broken) != 1 {
+		t.Fatalf("scan: %d issues, %d broken, %v", len(issues), len(broken), err)
+	}
+	if broken[0].Path != path || !strings.Contains(broken[0].Err.Error(), "not a regular file") {
+		t.Errorf("broken entry = %+v", broken[0])
+	}
+	if err := WriteStoredFile(dir, path, []byte("data"), false); err == nil {
+		t.Fatal("expected non-regular entry to be rejected")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "missing.md")); !os.IsNotExist(err) {
+		t.Errorf("unexpected file after rejected write: %v", err)
+	}
+}
+
+func TestStoredFilesRequireDirectChildren(t *testing.T) {
+	dir := t.TempDir()
+	sub := filepath.Join(dir, "subdirectory")
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{filepath.Join(sub, "nested.md"), filepath.Join(t.TempDir(), "unrelated.md")} {
+		if err := WriteStoredFile(dir, path, []byte("data"), true); err == nil {
+			t.Errorf("expected write to reject %s", path)
+		}
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("unexpected file after rejected write: %v", err)
+		}
+	}
+}
+
+func TestStoredFilesSupportSymlinkedIssuesRoot(t *testing.T) {
+	dir := t.TempDir()
+	link := filepath.Join(t.TempDir(), ".issues")
+	if err := os.Symlink(dir, link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	writeIssueFile(t, link, 1, "Regular")
+	iss, err := LoadByID(link, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	iss.Body = "Updated through root link"
+	if err := Save(link, iss); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadByID(dir, 1)
+	if err != nil || got.Body != iss.Body {
+		t.Fatalf("load via real directory: got %+v, %v", got, err)
+	}
+}
