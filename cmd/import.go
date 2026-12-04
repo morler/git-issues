@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/steviee/git-issues/internal/config"
@@ -42,7 +44,7 @@ var importCmd = &cobra.Command{
 		"only have day precision and same-day conflicts need a human. An older date " +
 		"is reported as stale, and an occupied ID with different content is reported " +
 		"as a conflict and skipped rather than silently overwritten. Relation " +
-		"changes go through issue.AddRelation so both sides stay consistent. Git is " +
+		"additions and removals update both sides when the target exists. Git is " +
 		"the backup: export exists for interop and migration, not for restore. " +
 		"Run issues check --fix afterwards.",
 	Args: cobra.NoArgs,
@@ -172,16 +174,10 @@ func importRecord(issuesDir string, rec exportRecord, cfg *config.Config, summar
 		// Validate rejects id <= 0, and that check is what keeps a bad record
 		// from ever reaching disk.
 		incoming.ID = nextID
-		if err := issue.Validate(incoming); err != nil {
-			return err
-		}
-		if err := issue.SaveRaw(issuesDir, incoming); err != nil {
+		if err := saveImportRecord(issuesDir, incoming, nil, cfg); err != nil {
 			return err
 		}
 		summary.Created = append(summary.Created, incoming.ID)
-		if err := syncImportRelations(issuesDir, incoming, cfg); err != nil {
-			return err
-		}
 		return nil
 	}
 
@@ -207,14 +203,8 @@ func importRecord(issuesDir string, rec exportRecord, cfg *config.Config, summar
 		return nil
 	}
 
-	if err := issue.Validate(incoming); err != nil {
-		return err
-	}
 	incoming.FilePath = existing.FilePath
-	if err := issue.SaveRaw(issuesDir, incoming); err != nil {
-		return err
-	}
-	if err := syncImportRelations(issuesDir, incoming, cfg); err != nil {
+	if err := saveImportRecord(issuesDir, incoming, existing, cfg); err != nil {
 		return err
 	}
 	summary.Updated = append(summary.Updated, incoming.ID)
@@ -256,40 +246,161 @@ func sameInts(a, b []int) bool {
 	return true
 }
 
-// syncImportRelations makes the imported relations bidirectional. The source
-// side was written by SaveRaw, so only the inverse edge on each target needs
-// adding; AddRelation would rewrite the source too.
-func syncImportRelations(issuesDir string, incoming *issue.Issue, cfg *config.Config) error {
-	for _, rel := range []struct {
-		name string
-		ids  []int
-	}{
-		{issue.RelationBlocks, incoming.Relations.Blocks},
-		{issue.RelationDependsOn, incoming.Relations.DependsOn},
-		{issue.RelationRelatedTo, incoming.Relations.RelatedTo},
-	} {
-		for _, targetID := range rel.ids {
-			target, err := issue.LoadByID(issuesDir, targetID)
-			if err != nil {
-				if errors.Is(err, issue.ErrNotFound) {
-					continue // dangling reference; issues check reports it
-				}
-				return err
-			}
-			issue.AddToSlice(target, issue.Inverse(rel.name), incoming.ID)
-			if err := issue.SaveRaw(issuesDir, target); err != nil {
-				return err
-			}
-			if cfg.AutoStage {
-				_ = git.Stage(issuesDir, target.FilePath)
-			}
+// saveImportRecord prepares the whole record before writing or staging any file.
+func saveImportRecord(dir string, incoming, existing *issue.Issue, cfg *config.Config) error {
+	var old issue.Relations
+	if existing != nil {
+		old = existing.Relations
+	}
+	added, removed := issue.DiffRelations(old, incoming.Relations)
+	writes := []*issue.Issue{incoming}
+	if existing == nil || len(added)+len(removed) > 0 {
+		all, err := issue.LoadAll(dir)
+		if err != nil {
+			return err
+		}
+		targets, err := prepareImportRelations(all, incoming, added, removed, existing == nil)
+		if err != nil {
+			return err
+		}
+		writes = append(writes, targets...)
+	}
+	if err := writeImportRecord(dir, writes); err != nil {
+		return err
+	}
+	if cfg.AutoStage {
+		for _, iss := range writes {
+			_ = git.Stage(dir, iss.FilePath)
+		}
+	}
+	return nil
+}
+
+func prepareImportRelations(all []*issue.Issue, incoming *issue.Issue, added, removed []issue.RelationEntry, isNew bool) ([]*issue.Issue, error) {
+	byID := make(map[int]*issue.Issue, len(all))
+	for i, iss := range all {
+		if iss.ID == incoming.ID {
+			all[i] = incoming
+		} else if byID[iss.ID] == nil {
+			byID[iss.ID] = iss
+		}
+	}
+	if isNew {
+		all = append(all, incoming)
+	}
+
+	targets := syncImportTargets(byID, incoming.ID, removed, false, nil)
+	targets = syncImportTargets(byID, incoming.ID, added, true, targets)
+	checkCycle := isNew && hasImportOrderingReference(all, incoming.ID)
+	for _, entry := range added {
+		if entry.ID == incoming.ID {
+			return nil, fmt.Errorf("cannot relate issue #%d to itself", incoming.ID)
+		}
+		checkCycle = checkCycle || entry.Relation == issue.RelationBlocks || entry.Relation == issue.RelationDependsOn
+	}
+	if checkCycle {
+		if cycle := issue.FindCycle(all, 0, 0); cycle != nil {
+			return nil, fmt.Errorf("refusing to import relation: cycle %s", issue.FormatCycle(cycle))
+		}
+	}
+	return targets, nil
+}
+
+func syncImportTargets(byID map[int]*issue.Issue, sourceID int, entries []issue.RelationEntry, add bool, targets []*issue.Issue) []*issue.Issue {
+	for _, entry := range entries {
+		target := byID[entry.ID]
+		if target == nil {
+			continue // Missing targets remain dangling; issues check reports them.
+		}
+		inverse := issue.Inverse(entry.Relation)
+		if containsInt(getRelSlice(target, inverse), sourceID) == add {
+			continue
+		}
+		if add {
+			issue.AddToSlice(target, inverse, sourceID)
+		} else {
+			issue.RemoveFromSlice(target, inverse, sourceID)
+		}
+		if !slices.Contains(targets, target) {
+			targets = append(targets, target)
 		}
 	}
 
-	if cfg.AutoStage {
-		_ = git.Stage(issuesDir, incoming.FilePath)
+	return targets
+}
+
+// A previously dangling reference can become part of a cycle when its issue is created.
+func hasImportOrderingReference(all []*issue.Issue, id int) bool {
+	for _, iss := range all {
+		if containsInt(iss.Relations.Blocks, id) || containsInt(iss.Relations.DependsOn, id) {
+			return true
+		}
+	}
+	return false
+}
+
+func writeImportRecord(dir string, writes []*issue.Issue) error {
+	originals := make([][]byte, len(writes))
+	for i, iss := range writes {
+		if err := issue.Validate(iss); err != nil {
+			return fmt.Errorf("issue #%d: %w", iss.ID, err)
+		}
+		if iss.FilePath == "" {
+			iss.FilePath = filepath.Join(dir, issue.Filename(iss.ID, issue.GenerateSlug(iss.Title)))
+			continue
+		}
+		data, err := os.ReadFile(iss.FilePath)
+		if err != nil {
+			return err
+		}
+		originals[i] = data
+	}
+	for i, iss := range writes {
+		isNew := originals[i] == nil
+		if err := saveImportFile(dir, iss, isNew); err != nil {
+			if isNew {
+				return err // Only the first file can be new; nothing else was written.
+			}
+			return errors.Join(err, restoreImportFiles(writes[:i+1], originals[:i+1]))
+		}
 	}
 	return nil
+}
+
+// Create new records exclusively so rollback never removes a pre-existing file.
+func saveImportFile(dir string, iss *issue.Issue, isNew bool) error {
+	if !isNew {
+		return issue.SaveRaw(dir, iss)
+	}
+	f, err := os.OpenFile(iss.FilePath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return err
+	}
+	_, writeErr := f.Write(issue.Marshal(iss))
+	if err := errors.Join(writeErr, f.Close()); err != nil {
+		return errors.Join(err, os.Remove(iss.FilePath))
+	}
+	return nil
+}
+
+func restoreImportFiles(writes []*issue.Issue, originals [][]byte) error {
+	var result error
+	for i := len(writes) - 1; i >= 0; i-- {
+		path := writes[i].FilePath
+		var err error
+		if originals[i] == nil {
+			err = os.Remove(path)
+			if errors.Is(err, os.ErrNotExist) {
+				err = nil
+			}
+		} else if data, readErr := os.ReadFile(path); readErr != nil || string(data) != string(originals[i]) {
+			err = os.WriteFile(path, originals[i], 0o644)
+		}
+		if err != nil {
+			result = errors.Join(result, fmt.Errorf("restoring %s: %w", path, err))
+		}
+	}
+	return result
 }
 
 func printImportSummary(s *importSummary) {

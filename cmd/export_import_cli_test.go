@@ -368,3 +368,160 @@ func TestImportCLIStagesChangedFiles(t *testing.T) {
 		t.Errorf("staged = %q, want the new issue staged", staged)
 	}
 }
+
+func TestImportCLIReplacesRelations(t *testing.T) {
+	for _, relation := range validRelations {
+		t.Run(relation, func(t *testing.T) {
+			r := newCLIRepo(t)
+			source := importRelationFixture(1, "Source")
+			old := importRelationFixture(2, "Old target")
+			newTarget := importRelationFixture(3, "New target")
+			inverse := issue.Inverse(relation)
+			issue.AddToSlice(source, relation, 2)
+			issue.AddToSlice(old, inverse, 1)
+			for _, iss := range []*issue.Issue{source, old, newTarget} {
+				r.seedRaw(t, iss)
+			}
+			issue.RemoveFromSlice(source, relation, 2)
+			issue.AddToSlice(source, relation, 3)
+			source.Updated = "2026-01-09"
+			stdout, stderr, err := importRelationRecords(t, r, toExportRecord(source))
+			if err != nil {
+				t.Fatalf("import: %v (%s)", err, stderr)
+			}
+			wantContains(t, "stdout", stdout, "Updated 1: #1")
+			if got := r.load(t, 2); len(getRelSlice(got, inverse)) != 0 || got.Updated != old.Updated {
+				t.Errorf("old target = %+v, want inverse removed and date unchanged", got)
+			}
+			if got := r.load(t, 3); !slices.Equal(getRelSlice(got, inverse), []int{1}) || got.Updated != newTarget.Updated {
+				t.Errorf("new target = %+v, want inverse added and date unchanged", got)
+			}
+			if stdout, stderr, code := runCLISubprocess(t, r.root, "check"); code != 0 || stderr != "" {
+				t.Errorf("check: exit %d, stdout %q, stderr %q", code, stdout, stderr)
+			}
+		})
+	}
+}
+
+func TestImportCLIRejectsInvalidRelationsAndContinues(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		relation string
+		target   int
+		want     string
+	}{
+		{"self", issue.RelationDuplicates, 1, "cannot relate issue #1 to itself"},
+		{"cycle", issue.RelationDependsOn, 2, "cycle #1 -> #2 -> #1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newCLIRepo(t)
+			source := importRelationFixture(1, "Source")
+			target := importRelationFixture(2, "Target")
+			issue.AddToSlice(source, issue.RelationBlocks, 2)
+			issue.AddToSlice(target, issue.RelationDependsOn, 1)
+			r.seedRaw(t, source)
+			r.seedRaw(t, target)
+			source.Updated = "2026-01-09"
+			issue.AddToSlice(source, tc.relation, tc.target)
+			assertFailedImportUnchanged(t, r, toExportRecord(source), tc.want, source.FilePath, target.FilePath)
+		})
+	}
+}
+
+func TestImportCLICanReverseDependencyInOneRecord(t *testing.T) {
+	r := newCLIRepo(t)
+	source := importRelationFixture(1, "Source")
+	target := importRelationFixture(2, "Target")
+	issue.AddToSlice(source, issue.RelationBlocks, 2)
+	issue.AddToSlice(target, issue.RelationDependsOn, 1)
+	r.seedRaw(t, source)
+	r.seedRaw(t, target)
+	source.Updated = "2026-01-09"
+	source.Relations = issue.Relations{DependsOn: []int{2}}
+	if _, stderr, err := importRelationRecords(t, r, toExportRecord(source)); err != nil {
+		t.Fatalf("import: %v (%s)", err, stderr)
+	}
+	if got := r.load(t, 2).Relations; len(got.DependsOn) != 0 || !slices.Equal(got.Blocks, []int{1}) {
+		t.Errorf("target relations = %+v, want only blocks #1", got)
+	}
+}
+
+func TestImportCLIRollsBackAfterTargetWriteFails(t *testing.T) {
+	for _, existing := range []bool{true, false} {
+		name := "create"
+		if existing {
+			name = "update"
+		}
+		t.Run(name, func(t *testing.T) {
+			r := newCLIRepo(t)
+			first := r.seedRaw(t, importRelationFixture(1, "First target"))
+			last := r.seedRaw(t, importRelationFixture(2, "Read-only target"))
+			workflowTestFreezeFile(t, last.FilePath)
+			source := importRelationFixture(3, "Source")
+			paths := []string{first.FilePath, last.FilePath}
+			if existing {
+				r.seedRaw(t, source)
+				paths = append(paths, source.FilePath)
+			}
+			source.Updated = "2026-01-09"
+			source.Relations.RelatedTo = []int{1, 2}
+			assertFailedImportUnchanged(t, r, toExportRecord(source), "permission denied", paths...)
+			if !existing {
+				if _, err := os.Stat(filepath.Join(r.issuesDir, "0003-source.md")); !os.IsNotExist(err) {
+					t.Errorf("failed import left a source file: %v", err)
+				}
+			}
+		})
+	}
+}
+
+func importRelationFixture(id int, title string) *issue.Issue {
+	return &issue.Issue{ID: id, Title: title, Status: issue.StatusOpen, Priority: "medium", Created: "2026-01-01", Updated: "2026-01-05"}
+}
+
+func importRelationRecords(t *testing.T, r *cliRepo, records ...exportRecord) (string, string, error) {
+	t.Helper()
+	var input strings.Builder
+	enc := json.NewEncoder(&input)
+	for _, rec := range records {
+		if err := enc.Encode(rec); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return r.runStdin(t, input.String(), "import", "--file", "-")
+}
+
+func assertFailedImportUnchanged(t *testing.T, r *cliRepo, rec exportRecord, want string, paths ...string) {
+	t.Helper()
+	runGitOutput(t, r.root, "init", "-q")
+	r.enableAutoStage(t)
+	runGitOutput(t, r.root, "add", ".issues")
+	indexBefore := runGitOutput(t, r.root, "ls-files", "--stage")
+	before := make(map[string]string, len(paths))
+	for _, path := range paths {
+		before[path] = readFile(t, path)
+	}
+	stdout, stderr, err := importRelationRecords(t, r, rec, exportRecord{Title: "Later"})
+	if err == nil {
+		t.Fatal("expected an import error")
+	}
+	wantContains(t, "stderr", stderr, "line 1:")
+	wantContains(t, "stderr", stderr, want)
+	wantContains(t, "stdout", stdout, "Created 1:")
+	wantNotContains(t, "stdout", stdout, "Updated")
+	for path, original := range before {
+		if got := readFile(t, path); got != original {
+			t.Errorf("%s changed after the failed record", path)
+		}
+	}
+	indexAfter := runGitOutput(t, r.root, "ls-files", "--stage")
+	var unchanged []string
+	for line := range strings.SplitSeq(indexAfter, "\n") {
+		if !strings.HasSuffix(line, "-later.md") {
+			unchanged = append(unchanged, line)
+		}
+	}
+	if strings.Join(unchanged, "\n") != indexBefore {
+		t.Errorf("index changed outside the successful record:\nbefore %s\nafter %s", indexBefore, indexAfter)
+	}
+}
