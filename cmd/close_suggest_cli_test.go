@@ -254,3 +254,47 @@ func TestCloseSuggestNextRejectsBackwardsRelations(t *testing.T) {
 		t.Fatalf("stat #2: %v", err)
 	}
 }
+
+func TestPostCloseSkipsDeferredCandidates(t *testing.T) {
+	for _, command := range []string{"close", "done"} {
+		for _, flag := range []string{"--suggest-next", "--claim-next"} {
+			t.Run(command+"/"+flag, func(t *testing.T) {
+				r := newCLIRepo(t)
+				r.seed(t, nextTestIssue(1, "Root", "open", "high", nil, nil))
+				permanent := nextTestIssue(2, "Permanent", "open", "high", nil, []int{1})
+				permanent.Deferred = true
+				future := nextTestIssue(3, "Future", "open", "high", nil, []int{1})
+				future.DeferUntil = "9999-12-31"
+				due := nextTestIssue(4, "Due", "open", "medium", nil, []int{1})
+				due.DeferUntil = "2000-01-01"
+				ready := nextTestIssue(5, "Ready", "open", "medium", nil, []int{1})
+				for _, iss := range []*issue.Issue{permanent, future, due, ready} {
+					r.seed(t, iss)
+				}
+				permanentBefore := readFile(t, permanent.FilePath)
+				futureBefore := readFile(t, future.FilePath)
+				stdout, stderr, err := r.run(t, command, "1", flag)
+				if err != nil {
+					t.Fatalf("%s %s: %v (%s)", command, flag, err, stderr)
+				}
+				wantNotContains(t, "stdout", stdout, "#2")
+				wantNotContains(t, "stdout", stdout, "#3")
+				wantContains(t, "stdout", stdout, "Unblocked: #5 Ready")
+				wantStatus := issue.StatusOpen
+				if flag == "--claim-next" {
+					wantContains(t, "stdout", stdout, "Claimed: #4 Due")
+					wantStatus = issue.StatusInProgress
+				} else {
+					wantContains(t, "stdout", stdout, "Unblocked: #4 Due")
+					wantNotContains(t, "stdout", stdout, "Claimed:")
+				}
+				if got := r.load(t, 4).Status; got != wantStatus {
+					t.Errorf("#4 status = %q, want %q", got, wantStatus)
+				}
+				if readFile(t, permanent.FilePath) != permanentBefore || readFile(t, future.FilePath) != futureBefore {
+					t.Error("post-close flags changed a deferred issue")
+				}
+			})
+		}
+	}
+}

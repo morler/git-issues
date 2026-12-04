@@ -2,6 +2,8 @@ package cmd
 
 import (
 	"fmt"
+	"slices"
+	"time"
 
 	"github.com/steviee/git-issues/internal/git"
 	"github.com/steviee/git-issues/internal/issue"
@@ -15,7 +17,7 @@ import (
 // lists closedID in DependsOn was blocked by it; after, the ready ones are
 // exactly the set this close unlocked. Issues that also depend on other open
 // work stay blocked and are not printed, because claiming them would break the
-// ready rule.
+// ready rule. Deferred issues are skipped until their deferral expires.
 func reportUnblocked(issuesDir string, closedID int, suggestNext, claimNext bool, autoStage bool) error {
 	if !suggestNext && !claimNext {
 		return nil
@@ -26,7 +28,10 @@ func reportUnblocked(issuesDir string, closedID int, suggestNext, claimNext bool
 		return err
 	}
 
-	unblocked := issue.UnblockedBy(issues, closedID)
+	now := time.Now()
+	unblocked := slices.DeleteFunc(issue.UnblockedBy(issues, closedID), func(iss *issue.Issue) bool {
+		return issue.DeferredOn(iss, now)
+	})
 	if len(unblocked) == 0 {
 		// Silence here is deliberate: an empty or misleading line would make an
 		// agent act on nothing.

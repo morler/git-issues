@@ -1,7 +1,7 @@
 ---
 id: 70
 title: Keep deferred issues out of post-close suggestions and claims
-status: open
+status: closed
 priority: medium
 labels:
     - bug
@@ -11,7 +11,8 @@ relations:
         - 54
         - 59
 created: "2026-12-03"
-updated: "2026-12-03"
+updated: "2026-12-04"
+closed: "2026-12-04"
 ---
 
 ## 核实结果
