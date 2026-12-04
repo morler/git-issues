@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/steviee/git-issues/internal/issue"
@@ -25,6 +26,37 @@ func editTestEditor(t *testing.T, content string) {
 		t.Fatalf("write editor script: %v", err)
 	}
 	t.Setenv("EDITOR", script)
+}
+
+func editTestSnapshot(t *testing.T, repo *cliRepo, paths ...string) func(error, string) {
+	t.Helper()
+	t.Setenv("TMPDIR", t.TempDir())
+	repo.enableAutoStage(t)
+	runGitOutput(t, repo.root, "init", "-q")
+	runGitOutput(t, repo.root, "add", ".issues")
+	index := runGitOutput(t, repo.root, "ls-files", "--stage")
+	before := make(map[string]string, len(paths))
+	for _, path := range paths {
+		before[path] = readFile(t, path)
+	}
+	return func(err error, wantDraft string) {
+		t.Helper()
+		if err == nil {
+			t.Fatal("expected edit to fail")
+		}
+		_, draft, ok := strings.Cut(err.Error(), "; draft kept at ")
+		if !ok || readFile(t, draft) != wantDraft {
+			t.Errorf("expected recoverable editor output; error = %v", err)
+		}
+		for path, want := range before {
+			if got := readFile(t, path); got != want {
+				t.Errorf("stored file %s changed after rejected edit", path)
+			}
+		}
+		if got := runGitOutput(t, repo.root, "ls-files", "--stage"); got != index {
+			t.Error("index changed after rejected edit")
+		}
+	}
 }
 
 // editTestContent re-serializes the issue file after mutate, so tests hand a
@@ -141,7 +173,8 @@ func TestEditRemovesRelationBidirectionally(t *testing.T) {
 func TestEditRejectsEmptyTitle(t *testing.T) {
 	repo := newCLIRepo(t)
 	orig := repo.seed(t, &issue.Issue{ID: 1, Title: "Keep me"})
-	repo.seed(t, &issue.Issue{ID: 2, Title: "Untouched target"})
+	target := repo.seed(t, &issue.Issue{ID: 2, Title: "Untouched target"})
+	verify := editTestSnapshot(t, repo, orig.FilePath, target.FilePath)
 
 	// The editor blanks the title, adds a relation and stamps an old updated
 	// date, so a save would be visible both in `updated` and in #2's relations.
@@ -159,21 +192,7 @@ func TestEditRejectsEmptyTitle(t *testing.T) {
 	wantContains(t, "error", err.Error(), "title must not be empty")
 	wantNotContains(t, "stdout", stdout, "Updated:")
 
-	// Validation runs before Save, so the issue is not re-serialized and no
-	// relation is synced to #2.
-	failed, err := issue.ParseFile(orig.FilePath)
-	if err != nil {
-		t.Fatalf("parse file after rejected edit: %v", err)
-	}
-	if failed.Updated != "2020-01-01" {
-		t.Errorf("updated = %q, want 2020-01-01 (Save must not run)", failed.Updated)
-	}
-	if got := repo.load(t, 2).Relations.DependsOn; len(got) != 0 {
-		t.Errorf("#2 depends-on = %v, want empty (relations must not sync on failed edit)", got)
-	}
-	if got := readFile(t, orig.FilePath); got != content {
-		t.Errorf("on-disk content differs from editor output (partial write):\nwant:\n%s\ngot:\n%s", content, got)
-	}
+	verify(err, content)
 }
 
 func TestEditRejectsInvalidFrontmatter(t *testing.T) {
@@ -191,7 +210,8 @@ func TestEditRejectsInvalidFrontmatter(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			repo := newCLIRepo(t)
 			orig := repo.seed(t, &issue.Issue{ID: 1, Title: "Valid title"})
-			repo.seed(t, &issue.Issue{ID: 2, Title: "Untouched target"})
+			target := repo.seed(t, &issue.Issue{ID: 2, Title: "Untouched target"})
+			verify := editTestSnapshot(t, repo, orig.FilePath, target.FilePath)
 
 			content := editTestContent(t, orig.FilePath, func(iss *issue.Issue) {
 				iss.Updated = "2020-01-01"
@@ -207,16 +227,7 @@ func TestEditRejectsInvalidFrontmatter(t *testing.T) {
 			wantContains(t, "error", err.Error(), tt.want)
 			wantNotContains(t, "stdout", stdout, "Updated:")
 
-			failed, parseErr := issue.ParseFile(orig.FilePath)
-			if parseErr != nil {
-				t.Fatalf("parse file after rejected edit: %v", parseErr)
-			}
-			if failed.Updated != "2020-01-01" {
-				t.Errorf("updated = %q, want 2020-01-01 (Save must not run)", failed.Updated)
-			}
-			if got := repo.load(t, 2).Relations.DependsOn; len(got) != 0 {
-				t.Errorf("#2 depends-on = %v, want empty", got)
-			}
+			verify(err, content)
 		})
 	}
 }
@@ -224,8 +235,8 @@ func TestEditRejectsInvalidFrontmatter(t *testing.T) {
 func TestEditRejectsChangedID(t *testing.T) {
 	repo := newCLIRepo(t)
 	orig := repo.seed(t, &issue.Issue{ID: 1, Title: "Keep me"})
-	repo.seed(t, &issue.Issue{ID: 2, Title: "Untouched target"})
-	before := readFile(t, orig.FilePath)
+	target := repo.seed(t, &issue.Issue{ID: 2, Title: "Untouched target"})
+	verify := editTestSnapshot(t, repo, orig.FilePath, target.FilePath)
 
 	content := editTestContent(t, orig.FilePath, func(iss *issue.Issue) {
 		iss.ID = 5
@@ -239,20 +250,9 @@ func TestEditRejectsChangedID(t *testing.T) {
 		t.Fatal("edit accepted a changed id")
 	}
 	wantContains(t, "error", err.Error(), "issue id changed from #1 to #5")
-	wantContains(t, "error", err.Error(), "original file restored")
 	wantNotContains(t, "stdout", stdout, "Updated:")
 
-	// The pre-edit content is restored, so #1 stays addressable and neither Save
-	// nor relation sync ran with the changed id.
-	if got := readFile(t, orig.FilePath); got != before {
-		t.Errorf("file was not restored:\nwant:\n%s\ngot:\n%s", before, got)
-	}
-	if got := repo.load(t, 1).Title; got != "Keep me" {
-		t.Errorf("#1 title = %q, want %q", got, "Keep me")
-	}
-	if got := repo.load(t, 2).Relations.DependsOn; len(got) != 0 {
-		t.Errorf("#2 depends-on = %v, want empty (relations must not sync on failed edit)", got)
-	}
+	verify(err, content)
 	matches, err := filepath.Glob(filepath.Join(repo.issuesDir, "*.md"))
 	if err != nil {
 		t.Fatalf("glob issue files: %v", err)
@@ -262,7 +262,8 @@ func TestEditRejectsChangedID(t *testing.T) {
 	}
 }
 
-func TestEditRestoresFileWhenIDBecomesInvalid(t *testing.T) {
+func TestEditKeepsFileWhenIDBecomesInvalid(t *testing.T) {
+	t.Setenv("TMPDIR", t.TempDir())
 	repo := newCLIRepo(t)
 	orig := repo.seed(t, &issue.Issue{ID: 1, Title: "Keep me"})
 	before := readFile(t, orig.FilePath)
@@ -277,7 +278,7 @@ func TestEditRestoresFileWhenIDBecomesInvalid(t *testing.T) {
 		t.Fatal("edit accepted an invalid id")
 	}
 	wantContains(t, "error", err.Error(), "issue id changed from #1 to #0")
-	wantContains(t, "error", err.Error(), "original file restored")
+	wantContains(t, "error", err.Error(), "draft kept at")
 	wantNotContains(t, "stdout", stdout, "Updated:")
 
 	if got := readFile(t, orig.FilePath); got != before {
@@ -325,9 +326,16 @@ func TestEditRejectsFilenameIDMismatch(t *testing.T) {
 func TestEditEditorFailureLeavesFileUntouched(t *testing.T) {
 	repo := newCLIRepo(t)
 	orig := repo.seed(t, &issue.Issue{ID: 1, Title: "Untouched"})
-	before := readFile(t, orig.FilePath)
-
-	t.Setenv("EDITOR", "/bin/false")
+	target := repo.seed(t, &issue.Issue{ID: 2, Title: "Untouched target"})
+	verify := editTestSnapshot(t, repo, orig.FilePath, target.FilePath)
+	content := editTestContent(t, orig.FilePath, func(iss *issue.Issue) {
+		iss.Relations.Blocks = []int{2}
+	})
+	editTestEditor(t, content)
+	script := os.Getenv("EDITOR")
+	if err := os.WriteFile(script, []byte(readFile(t, script)+"exit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 
 	_, _, err := repo.run(t, "edit", "1")
 	if err == nil {
@@ -336,9 +344,7 @@ func TestEditEditorFailureLeavesFileUntouched(t *testing.T) {
 	wantContains(t, "error", err.Error(), "editor failed")
 	wantContains(t, "error", err.Error(), "exit status 1")
 
-	if got := readFile(t, orig.FilePath); got != before {
-		t.Errorf("file changed after editor failure:\nwant:\n%s\ngot:\n%s", before, got)
-	}
+	verify(err, content)
 }
 
 func TestEditMissingIssue(t *testing.T) {
@@ -394,7 +400,10 @@ func TestEditRejectsUnparsableEditorOutput(t *testing.T) {
 	repo := newCLIRepo(t)
 	orig := repo.seed(t, &issue.Issue{ID: 1, Title: "Keep me"})
 
-	editTestEditor(t, "no frontmatter here\n")
+	target := repo.seed(t, &issue.Issue{ID: 2, Title: "Untouched target"})
+	verify := editTestSnapshot(t, repo, orig.FilePath, target.FilePath)
+	const content = "no frontmatter here\n"
+	editTestEditor(t, content)
 
 	_, _, err := repo.run(t, "edit", "1")
 	if err == nil {
@@ -403,12 +412,11 @@ func TestEditRejectsUnparsableEditorOutput(t *testing.T) {
 	wantContains(t, "error", err.Error(), "error parsing edited file")
 	wantContains(t, "error", err.Error(), "file must start with ---")
 
-	if got := readFile(t, orig.FilePath); got != "no frontmatter here\n" {
-		t.Errorf("file after failed parse = %q, want editor output untouched", got)
-	}
+	verify(err, content)
 }
 
 func TestEditFallsBackToViWhenEditorUnset(t *testing.T) {
+	t.Setenv("TMPDIR", t.TempDir())
 	repo := newCLIRepo(t)
 	repo.seed(t, &issue.Issue{ID: 1, Title: "Needs editor"})
 	t.Setenv("EDITOR", "")
@@ -492,27 +500,12 @@ func TestEditSaveFailureIsReported(t *testing.T) {
 	repo := newCLIRepo(t)
 	orig := repo.seed(t, &issue.Issue{ID: 1, Title: "Read only"})
 
-	// The editor writes valid content and then makes the file read-only, so Save
-	// fails after validation succeeded.
-	payload := filepath.Join(t.TempDir(), "payload.md")
-	content := editTestContent(t, orig.FilePath, func(iss *issue.Issue) {
-		iss.Title = "Read only edited"
-	})
-	if err := os.WriteFile(payload, []byte(content), 0o644); err != nil {
-		t.Fatalf("write payload: %v", err)
-	}
-	script := filepath.Join(t.TempDir(), "editor.sh")
-	body := "#!/bin/sh\ncat '" + payload + "' > \"$1\"\nchmod 444 \"$1\"\n"
-	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
-		t.Fatalf("write editor script: %v", err)
-	}
-	t.Setenv("EDITOR", script)
-	t.Cleanup(func() { _ = os.Chmod(orig.FilePath, 0o644) })
-
+	workflowTestFreezeFile(t, orig.FilePath)
+	verify := editTestSnapshot(t, repo, orig.FilePath)
+	content := editTestContent(t, orig.FilePath, func(iss *issue.Issue) { iss.Title = "Read only edited" })
+	editTestEditor(t, content)
 	stdout, _, err := repo.run(t, "edit", "1")
-	if err == nil {
-		t.Fatal("edit succeeded although the issue file is not writable")
-	}
+	verify(err, content)
 	wantContains(t, "error", err.Error(), "permission denied")
 	wantNotContains(t, "stdout", stdout, "Updated:")
 }

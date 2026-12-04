@@ -1,7 +1,7 @@
 ---
 id: 71
 title: Validate editor changes before replacing the stored issue
-status: open
+status: closed
 priority: medium
 labels:
     - bug
@@ -11,7 +11,8 @@ relations:
         - 23
         - 29
 created: "2026-12-03"
-updated: "2026-12-03"
+updated: "2026-12-04"
+closed: "2026-12-04"
 ---
 
 ## 核实结果
