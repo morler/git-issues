@@ -1,7 +1,7 @@
 ---
 id: 66
 title: Preserve unused explicit IDs when importing JSONL
-status: open
+status: closed
 priority: high
 labels:
     - bug
@@ -11,7 +11,8 @@ relations:
         - 52
         - 60
 created: "2026-12-03"
-updated: "2026-12-03"
+updated: "2026-12-04"
+closed: "2026-12-04"
 ---
 
 ## 核实结果

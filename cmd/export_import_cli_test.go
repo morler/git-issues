@@ -525,3 +525,60 @@ func assertFailedImportUnchanged(t *testing.T, r *cliRepo, rec exportRecord, wan
 		t.Errorf("index changed outside the successful record:\nbefore %s\nafter %s", indexBefore, indexAfter)
 	}
 }
+
+func TestImportCLIPreservesExplicitIDsAndRelations(t *testing.T) {
+	for _, reverse := range []bool{false, true} {
+		name := "blocker first"
+		if reverse {
+			name = "dependent first"
+		}
+		t.Run(name, func(t *testing.T) {
+			r := newCLIRepo(t)
+			r.seedRaw(t, importRelationFixture(1, "Local"))
+			blocker := importRelationFixture(42, "Blocker")
+			dependent := importRelationFixture(7, "Dependent")
+			blocker.Relations.Blocks = []int{7}
+			dependent.Relations.DependsOn = []int{42}
+			records := []exportRecord{toExportRecord(blocker), toExportRecord(dependent)}
+			if reverse {
+				slices.Reverse(records)
+			}
+			records = append(records, exportRecord{Title: "Automatic"})
+			stdout, stderr, err := importRelationRecords(t, r, records...)
+			if err != nil {
+				t.Fatalf("import: %v (%s)", err, stderr)
+			}
+			wantContains(t, "stdout", stdout, "Created 3:")
+			if got := r.load(t, 42); got.Title != "Blocker" || !slices.Equal(got.Relations.Blocks, []int{7}) {
+				t.Errorf("#42 = %+v, want blocker of #7", got)
+			}
+			if got := r.load(t, 7); got.Title != "Dependent" || !slices.Equal(got.Relations.DependsOn, []int{42}) {
+				t.Errorf("#7 = %+v, want dependent of #42", got)
+			}
+			if got := r.load(t, 43).Title; got != "Automatic" {
+				t.Errorf("#43 title = %q, want Automatic", got)
+			}
+			if stdout, stderr, code := runCLISubprocess(t, r.root, "check"); code != 0 {
+				t.Errorf("check: exit %d, stdout %q, stderr %q", code, stdout, stderr)
+			}
+		})
+	}
+}
+
+func TestImportCLIRejectsIDReservedByBrokenFile(t *testing.T) {
+	r := newCLIRepo(t)
+	path := filepath.Join(r.issuesDir, "0042-broken.md")
+	const broken = "not an issue"
+	if err := os.WriteFile(path, []byte(broken), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	stdout, stderr, err := importRelationRecords(t, r, exportRecord{ID: 42, Title: "Reserved"}, exportRecord{Title: "Automatic"})
+	if err == nil {
+		t.Fatal("import accepted a reserved ID")
+	}
+	wantContains(t, "stderr", stderr, "line 1: refusing to create #42: ID already in use")
+	wantContains(t, "stdout", stdout, "Created 1: #43")
+	if got := readFile(t, path); got != broken {
+		t.Errorf("broken file changed: %q", got)
+	}
+}

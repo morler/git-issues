@@ -38,7 +38,7 @@ var importCmd = &cobra.Command{
 	Use:   "import",
 	Short: "Import issues from JSONL",
 	Long: "Read one JSON object per line as written by issues export and upsert by ID. " +
-		"Only title is required. A new ID is created; an existing ID is overwritten " +
+		"Only title is required. Omit the ID or pass zero to allocate one. A free positive ID is kept; an existing ID is overwritten " +
 		"only when the imported updated is strictly greater than the local one. An " +
 		"equal date keeps the local content and is reported as a tie, because dates " +
 		"only have day precision and same-day conflicts need a human. An older date " +
@@ -166,14 +166,11 @@ func importRecord(issuesDir string, rec exportRecord, cfg *config.Config, summar
 	}
 
 	if existing == nil {
-		nextID, err := issue.NextID(issuesDir)
+		id, err := newImportID(issuesDir, incoming.ID)
 		if err != nil {
 			return err
 		}
-		// A record with no ID is new, so the ID must exist before validation:
-		// Validate rejects id <= 0, and that check is what keeps a bad record
-		// from ever reaching disk.
-		incoming.ID = nextID
+		incoming.ID = id
 		if err := saveImportRecord(issuesDir, incoming, nil, cfg); err != nil {
 			return err
 		}
@@ -209,6 +206,13 @@ func importRecord(issuesDir string, rec exportRecord, cfg *config.Config, summar
 	}
 	summary.Updated = append(summary.Updated, incoming.ID)
 	return nil
+}
+
+func newImportID(issuesDir string, id int) (int, error) {
+	if id == 0 {
+		return issue.NextID(issuesDir)
+	}
+	return id, issue.EnsureIDFree(issuesDir, id)
 }
 
 // compatibleIssue reports whether the imported record describes the same
