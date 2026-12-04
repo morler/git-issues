@@ -1,7 +1,6 @@
 package issue
 
 import (
-	"bufio"
 	"fmt"
 	"os"
 	"strings"
@@ -68,53 +67,41 @@ func ParseFile(filePath string) (*Issue, error) {
 }
 
 func Parse(content string) (*Issue, error) {
-	scanner := bufio.NewScanner(strings.NewReader(content))
-
-	// First line must be ---
-	if !scanner.Scan() || strings.TrimSpace(scanner.Text()) != "---" {
-		return nil, fmt.Errorf("file must start with ---")
+	frontmatter, body, err := splitFrontmatter(content)
+	if err != nil {
+		return nil, err
 	}
-
-	// Read YAML until closing ---
-	var yamlLines []string
-	foundClosing := false
-	for scanner.Scan() {
-		line := scanner.Text()
-		if strings.TrimSpace(line) == "---" {
-			foundClosing = true
-			break
-		}
-		yamlLines = append(yamlLines, line)
-	}
-	if !foundClosing {
-		return nil, fmt.Errorf("missing closing --- delimiter")
-	}
-
-	yamlContent := strings.Join(yamlLines, "\n")
-
 	var issue Issue
-	if err := yaml.Unmarshal([]byte(yamlContent), &issue); err != nil {
+	if err := yaml.Unmarshal([]byte(frontmatter), &issue); err != nil {
 		return nil, fmt.Errorf("parsing frontmatter: %w", err)
 	}
-
-	// Ensure labels is not nil
 	if issue.Labels == nil {
 		issue.Labels = []string{}
 	}
-
-	// Read body (everything after closing ---)
-	var bodyLines []string
-	for scanner.Scan() {
-		bodyLines = append(bodyLines, scanner.Text())
-	}
-	if len(bodyLines) > 0 {
-		body := strings.Join(bodyLines, "\n")
-		// Strip single leading newline if present
-		body = strings.TrimPrefix(body, "\n")
-		issue.Body = body
-	}
-
+	issue.Body = strings.TrimPrefix(normalizeIssueLines(body), "\n")
 	return &issue, nil
+}
+
+func splitFrontmatter(content string) (frontmatter, body string, err error) {
+	opening, rest, _ := strings.Cut(content, "\n")
+	if strings.TrimSpace(opening) != "---" {
+		return "", "", fmt.Errorf("file must start with ---")
+	}
+	for tail := rest; tail != ""; {
+		line, next, _ := strings.Cut(tail, "\n")
+		if strings.TrimSpace(line) == "---" {
+			return normalizeIssueLines(rest[:len(rest)-len(tail)]), next, nil
+		}
+		tail = next
+	}
+	return "", "", fmt.Errorf("missing closing --- delimiter")
+}
+
+// Keep the previous line-scanning semantics without a per-line size limit.
+func normalizeIssueLines(text string) string {
+	text = strings.TrimSuffix(text, "\r")
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	return strings.TrimSuffix(text, "\n")
 }
 
 func Marshal(issue *Issue) []byte {

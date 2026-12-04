@@ -660,3 +660,30 @@ func TestImportCLIDeferralUpdateCompatibility(t *testing.T) {
 		})
 	}
 }
+
+func TestImportExportAndNotePreserveLongBody(t *testing.T) {
+	r := newCLIRepo(t)
+	body := "first\n" + strings.Repeat("x", 70_000) + "\n\nlast"
+	if _, stderr, err := importRelationRecords(t, r, exportRecord{Title: "Long body", Body: body}); err != nil {
+		t.Fatalf("import: %v (%s)", err, stderr)
+	}
+	checkExport := func(want string) {
+		t.Helper()
+		stdout, stderr, err := r.run(t, "export")
+		if err != nil {
+			t.Fatalf("export: %v (%s)", err, stderr)
+		}
+		var rec exportRecord
+		if err := json.Unmarshal([]byte(stdout), &rec); err != nil {
+			t.Fatalf("decode exported record: %v", err)
+		}
+		if rec.Body != want {
+			t.Errorf("exported body differs: got %d bytes, want %d", len(rec.Body), len(want))
+		}
+	}
+	checkExport(body)
+	if _, stderr, err := r.run(t, "note", "1", "A new note"); err != nil {
+		t.Fatalf("note: %v (%s)", err, stderr)
+	}
+	checkExport(body + "\n\n## Note " + issue.Today() + "\n\nA new note")
+}

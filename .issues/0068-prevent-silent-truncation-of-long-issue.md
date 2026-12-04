@@ -1,7 +1,7 @@
 ---
 id: 68
 title: Prevent silent truncation of long issue body lines
-status: open
+status: closed
 priority: high
 labels:
     - bug
@@ -11,7 +11,8 @@ relations:
         - 49
         - 52
 created: "2026-12-03"
-updated: "2026-12-03"
+updated: "2026-12-04"
+closed: "2026-12-04"
 ---
 
 ## 核实结果

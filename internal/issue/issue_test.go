@@ -515,3 +515,32 @@ func TestRoundTripWithClosedField(t *testing.T) {
 		t.Errorf("Closed: got %q, want %q", parsed.Closed, original.Closed)
 	}
 }
+
+func TestParseMarshalLongBodyLine(t *testing.T) {
+	body := "before\n" + strings.Repeat("x", 70_000) + "\n\n---\nafter"
+	parsed, err := Parse(string(Marshal(&Issue{ID: 1, Title: "Long body", Body: body})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if parsed.Body != body {
+		t.Errorf("parsed body differs: got %d bytes, want %d", len(parsed.Body), len(body))
+	}
+}
+
+func TestParseBodyLineEndings(t *testing.T) {
+	const header = " --- \r\nid: 1\r\ntitle: Test\r\n --- "
+	for _, tc := range []struct{ input, want string }{
+		{"", ""},
+		{"\r\n", ""},
+		{"\r\n\r\n\r\nfirst\r\nsecond\r\n\r\n", "\nfirst\nsecond\n"},
+		{"\nno final newline", "no final newline"},
+	} {
+		parsed, err := Parse(header + tc.input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if parsed.Body != tc.want {
+			t.Errorf("body for %q = %q, want %q", tc.input, parsed.Body, tc.want)
+		}
+	}
+}
