@@ -44,7 +44,8 @@ var importCmd = &cobra.Command{
 		"only have day precision and same-day conflicts need a human. An older date " +
 		"is reported as stale, and an occupied ID with different content is reported " +
 		"as a conflict and skipped rather than silently overwritten. Relation " +
-		"additions and removals update both sides when the target exists. Git is " +
+		"additions and removals update both sides when the target exists. If neither deferral field is set, " +
+		"keep the existing deferral. Otherwise replace it; deferred=false and an empty defer-until clear it. Git is " +
 		"the backup: export exists for interop and migration, not for restore. " +
 		"Run issues check --fix afterwards.",
 	Args: cobra.NoArgs,
@@ -165,6 +166,7 @@ func importRecord(issuesDir string, rec exportRecord, cfg *config.Config, summar
 		}
 	}
 
+	applyImportDeferral(incoming, existing, rec)
 	if existing == nil {
 		id, err := newImportID(issuesDir, incoming.ID)
 		if err != nil {
@@ -208,6 +210,20 @@ func importRecord(issuesDir string, rec exportRecord, cfg *config.Config, summar
 	return nil
 }
 
+// Treat the two fields as one setting. Legacy records supply neither.
+func applyImportDeferral(incoming, existing *issue.Issue, rec exportRecord) {
+	if rec.Deferred == nil && rec.DeferUntil == nil && existing != nil {
+		incoming.Deferred = existing.Deferred
+		incoming.DeferUntil = existing.DeferUntil
+	}
+	if rec.Deferred != nil {
+		incoming.Deferred = *rec.Deferred
+	}
+	if rec.DeferUntil != nil {
+		incoming.DeferUntil = *rec.DeferUntil
+	}
+}
+
 func newImportID(issuesDir string, id int) (int, error) {
 	if id == 0 {
 		return issue.NextID(issuesDir)
@@ -226,7 +242,8 @@ func compatibleIssue(incoming, existing *issue.Issue) bool {
 // unchanged record is a no-op rather than a spurious tie.
 func sameIssueContent(a, b *issue.Issue) bool {
 	if a.Title != b.Title || a.Status != b.Status || a.Priority != b.Priority ||
-		a.Created != b.Created || a.Closed != b.Closed || a.Body != b.Body {
+		a.Created != b.Created || a.Closed != b.Closed || a.Body != b.Body ||
+		a.Deferred != b.Deferred || a.DeferUntil != b.DeferUntil {
 		return false
 	}
 	if strings.Join(a.Labels, "\x00") != strings.Join(b.Labels, "\x00") {

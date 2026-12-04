@@ -582,3 +582,81 @@ func TestImportCLIRejectsIDReservedByBrokenFile(t *testing.T) {
 		t.Errorf("broken file changed: %q", got)
 	}
 }
+
+func TestExportImportRoundTripsDeferral(t *testing.T) {
+	source := newCLIRepo(t)
+	permanent := importRelationFixture(1, "Permanent")
+	permanent.Deferred = true
+	permanent.Labels = []string{"bug"}
+	future := importRelationFixture(2, "Future")
+	future.DeferUntil = "9999-12-31"
+	expired := importRelationFixture(3, "Expired")
+	expired.DeferUntil = "2000-01-01"
+	fixtures := []*issue.Issue{permanent, future, expired}
+	for _, iss := range fixtures {
+		source.seedRaw(t, iss)
+	}
+	filtered, stderr, err := source.run(t, "export", "--label", "bug")
+	if err != nil {
+		t.Fatalf("filtered export: %v (%s)", err, stderr)
+	}
+	if records := exportLines(t, filtered); len(records) != 1 || records[0].ID != 1 {
+		t.Fatalf("filtered records = %+v, want only #1", records)
+	}
+	stdout, stderr, err := source.run(t, "export")
+	if err != nil {
+		t.Fatalf("export: %v (%s)", err, stderr)
+	}
+	if records := exportLines(t, stdout); len(records) != len(fixtures) {
+		t.Fatalf("exported %d records, want %d", len(records), len(fixtures))
+	}
+
+	target := newCLIRepo(t)
+	if _, stderr, err := target.runStdin(t, stdout, "import", "--file", "-"); err != nil {
+		t.Fatalf("import: %v (%s)", err, stderr)
+	}
+	for _, want := range fixtures {
+		got := target.load(t, want.ID)
+		if got.Deferred != want.Deferred || got.DeferUntil != want.DeferUntil {
+			t.Errorf("#%d deferral = %v/%q, want %v/%q", got.ID, got.Deferred, got.DeferUntil, want.Deferred, want.DeferUntil)
+		}
+	}
+	if got, _, err := target.run(t, "list", "--format", "ids"); err != nil || strings.TrimSpace(got) != "3" {
+		t.Errorf("list = %q, %v; want only the expired issue", got, err)
+	}
+	if got, _, err := target.run(t, "next"); err != nil || !strings.HasPrefix(got, "3 ") {
+		t.Errorf("next = %q, %v; want #3", got, err)
+	}
+}
+
+func TestImportCLIDeferralUpdateCompatibility(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		updated    string
+		deferred   *bool
+		deferUntil *string
+		wantDate   string
+		wantReport string
+	}{
+		{"legacy preserves local", "2026-01-09", nil, nil, "9999-12-31", "Updated 1: #1"},
+		{"explicit clear", "2026-01-09", new(false), new(""), "", "Updated 1: #1"},
+		{"same date keeps local", "2026-01-05", new(false), new(""), "9999-12-31", "Kept 1 local (same updated date): #1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newCLIRepo(t)
+			local := importRelationFixture(1, "Deferred")
+			local.DeferUntil = "9999-12-31"
+			r.seedRaw(t, local)
+			rec := toExportRecord(local)
+			rec.Updated, rec.Deferred, rec.DeferUntil = tc.updated, tc.deferred, tc.deferUntil
+			stdout, stderr, err := importRelationRecords(t, r, rec)
+			if err != nil {
+				t.Fatalf("import: %v (%s)", err, stderr)
+			}
+			wantContains(t, "stdout", stdout, tc.wantReport)
+			if got := r.load(t, 1); got.Deferred || got.DeferUntil != tc.wantDate || got.Updated != tc.updated {
+				t.Errorf("deferral = %v/%q, updated = %q; want false/%q updated %q", got.Deferred, got.DeferUntil, got.Updated, tc.wantDate, tc.updated)
+			}
+		})
+	}
+}

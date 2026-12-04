@@ -30,22 +30,24 @@ func init() {
 // silently drop the body and leave the export useless for interop or
 // migration. These field names are the wire contract for import.
 type exportRecord struct {
-	ID        int             `json:"id"`
-	Title     string          `json:"title"`
-	Status    string          `json:"status"`
-	Priority  string          `json:"priority"`
-	Labels    []string        `json:"labels"`
-	Relations issue.Relations `json:"relations"`
-	Created   string          `json:"created"`
-	Updated   string          `json:"updated"`
-	Closed    string          `json:"closed,omitempty"`
-	Body      string          `json:"body"`
+	ID         int             `json:"id"`
+	Title      string          `json:"title"`
+	Status     string          `json:"status"`
+	Priority   string          `json:"priority"`
+	Labels     []string        `json:"labels"`
+	Relations  issue.Relations `json:"relations"`
+	Created    string          `json:"created"`
+	Updated    string          `json:"updated"`
+	Closed     string          `json:"closed,omitempty"`
+	Deferred   *bool           `json:"deferred,omitempty"`
+	DeferUntil *string         `json:"defer-until,omitempty"`
+	Body       string          `json:"body"`
 }
 
 var exportCmd = &cobra.Command{
 	Use:   "export",
 	Short: "Export issues as JSONL",
-	Long: "Write one JSON object per line, including the body. This is not a backup " +
+	Long: "Write one JSON object per line, including the body and deferral settings. Deferred issues are included unless excluded by a filter. This is not a backup " +
 		"scheme: git is. export exists for interop and migration, and its output is " +
 		"the input format for issues import. Read-only; no files are modified or " +
 		"staged.",
@@ -62,6 +64,7 @@ var exportCmd = &cobra.Command{
 		}
 
 		opts := filterOptionsFromFlags(cmd)
+		opts.includeDeferred = true
 		sortBy, _ := cmd.Flags().GetString("sort")
 		if err := validateListFlags(opts, sortBy, "json"); err != nil {
 			return err
@@ -116,9 +119,11 @@ func toExportRecord(iss *issue.Issue) exportRecord {
 			RelatedTo:  append([]int{}, iss.Relations.RelatedTo...),
 			Duplicates: append([]int{}, iss.Relations.Duplicates...),
 		},
-		Created: iss.Created,
-		Updated: iss.Updated,
-		Closed:  iss.Closed,
-		Body:    iss.Body,
+		Created:    iss.Created,
+		Updated:    iss.Updated,
+		Closed:     iss.Closed,
+		Deferred:   new(iss.Deferred),
+		DeferUntil: new(iss.DeferUntil),
+		Body:       iss.Body,
 	}
 }
