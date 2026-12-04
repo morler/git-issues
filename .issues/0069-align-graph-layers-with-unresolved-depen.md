@@ -1,7 +1,7 @@
 ---
 id: 69
 title: Align graph layers with unresolved dependency semantics
-status: open
+status: closed
 priority: medium
 labels:
     - bug
@@ -12,7 +12,8 @@ relations:
         - 47
         - 56
 created: "2026-12-03"
-updated: "2026-12-03"
+updated: "2026-12-04"
+closed: "2026-12-04"
 ---
 
 ## 核实结果

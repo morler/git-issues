@@ -8,8 +8,7 @@ import (
 	"github.com/steviee/git-issues/internal/issue"
 )
 
-// layerIssue builds an ordering issue for graph layering tests. Only blocks
-// and depends-on carry ordering; the fixture writes both sides so the graph
+// layerIssue builds an ordering issue for graph layering tests.
 // matches a checked database.
 func layerIssue(id int, title, status, priority string, blocks, dependsOn []int) *issue.Issue {
 	return &issue.Issue{

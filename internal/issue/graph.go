@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// precedenceEdges maps every issue to the issues that must come after it.
+// PrecedenceEdges maps every issue to the issues that must come after it.
 // Only blocks and depends-on carry ordering; related-to and duplicates are
 // informational and never constrain sequencing.
 //
@@ -14,7 +14,7 @@ import (
 // "A depends-on B" means B has to happen first, so the edge is B -> A.
 // Both spellings therefore feed the same precedence graph, which is what a
 // cycle check needs: a diamond DAG stays acyclic and a real loop shows up once.
-func precedenceEdges(issues []*Issue) map[int][]int {
+func PrecedenceEdges(issues []*Issue) map[int][]int {
 	edges := make(map[int][]int, len(issues))
 	for _, iss := range issues {
 		if _, ok := edges[iss.ID]; !ok {
@@ -76,7 +76,7 @@ func FindCycle(issues []*Issue, extraSource, extraTarget int) []int {
 		known[id] = true
 	}
 
-	edges := precedenceEdges(issues)
+	edges := PrecedenceEdges(issues)
 	if extraSource != 0 && extraTarget != 0 {
 		known[extraSource] = true
 		known[extraTarget] = true
@@ -200,7 +200,7 @@ func FindAllCycles(issues []*Issue) [][]int {
 		known[id] = true
 	}
 
-	edges := precedenceEdges(issues)
+	edges := PrecedenceEdges(issues)
 	prune(edges, known)
 
 	var cycles [][]int

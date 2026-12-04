@@ -179,3 +179,60 @@ func TestGraphCLILayersAndDotEmptyRepo(t *testing.T) {
 		})
 	}
 }
+
+func TestGraphLayersIgnoreCompletedPrerequisites(t *testing.T) {
+	r := newCLIRepo(t)
+	r.seed(t, layerIssue(1, "Closed", issue.StatusClosed, "high", []int{2}, nil))
+	r.seed(t, layerIssue(2, "Ready", issue.StatusOpen, "medium", nil, []int{1, 3}))
+	r.seed(t, layerIssue(3, "Wontfix", issue.StatusWontfix, "high", nil, nil))
+
+	stdout := runGraphOutput(t, r, "--layers")
+	wantContains(t, "layers", stdout, "Layer 0\n  #2  Ready")
+	wantContains(t, "layers", stdout, "Completed\n  #1  Closed [closed, high]\n  #3  Wontfix [wontfix, high]")
+	wantNotContains(t, "layers", stdout, "Layer 1")
+	stdout = runGraphOutput(t, r, "--layers", "--open-only")
+	wantNotContains(t, "open-only layers", stdout, "Completed")
+	stdout, stderr, err := r.run(t, "next")
+	if err != nil || !strings.HasPrefix(stdout, "2 ") {
+		t.Fatalf("next: want #2, got %q (%v; %s)", stdout, err, stderr)
+	}
+}
+
+func TestGraphLayersAndDOTUseBothRelationSpellings(t *testing.T) {
+	r := newCLIRepo(t)
+	r.seed(t, layerIssue(1, "Root", issue.StatusOpen, "high", []int{2}, nil))
+	r.seed(t, layerIssue(2, "Middle", issue.StatusOpen, "medium", []int{3}, nil))
+	r.seed(t, layerIssue(3, "Leaf", issue.StatusOpen, "low", nil, []int{2}))
+	r.seed(t, layerIssue(4, "Depends only", issue.StatusOpen, "low", nil, []int{3}))
+	r.seed(t, layerIssue(5, "Outside", issue.StatusOpen, "high", nil, nil))
+
+	stdout := runGraphOutput(t, r, "--layers", "--root", "1")
+	wantContains(t, "layers", stdout, "Layer 3\n  #4  Depends only")
+	wantNotContains(t, "layers", stdout, "#5")
+	stdout = runGraphOutput(t, r, "--dot", "--root", "1")
+	for _, edge := range []string{"n1 -> n2;", "n2 -> n3;", "n3 -> n4;"} {
+		if count := strings.Count(stdout, edge); count != 1 {
+			t.Errorf("DOT has %d occurrences of %q, want one", count, edge)
+		}
+	}
+	wantNotContains(t, "DOT", stdout, "#5")
+	wantNotContains(t, "default tree", runGraphOutput(t, r, "--root", "1"), "#4")
+}
+
+func TestGraphLayersFindDependsOnOnlyCycle(t *testing.T) {
+	r := newCLIRepo(t)
+	r.seed(t, layerIssue(1, "First", issue.StatusOpen, "medium", nil, []int{2}))
+	r.seed(t, layerIssue(2, "Second", issue.StatusOpen, "medium", nil, []int{1}))
+	stdout := runGraphOutput(t, r, "--layers", "--root", "1")
+	wantContains(t, "layers", stdout, "Cycle: #1 #2")
+	wantNotContains(t, "layers", stdout, "Layer 0")
+}
+
+func runGraphOutput(t *testing.T, r *cliRepo, args ...string) string {
+	t.Helper()
+	stdout, stderr, err := r.run(t, append([]string{"graph"}, args...)...)
+	if err != nil {
+		t.Fatalf("graph %v: %v (%s)", args, err, stderr)
+	}
+	return stdout
+}
