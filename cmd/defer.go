@@ -19,10 +19,7 @@ func init() {
 	rootCmd.AddCommand(undeferCmd)
 }
 
-// deferNow is the clock for resolving relative --until values. Tests replace
-// it so +1d asserts a fixed date instead of depending on when the suite runs.
-// It must stay a variable: a const or an inlined time.Now() call would make
-// those tests flaky.
+// deferNow is the clock for resolving relative dates and checking deferrals in next.
 var deferNow = time.Now
 
 var deferCmd = &cobra.Command{

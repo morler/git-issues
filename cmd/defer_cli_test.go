@@ -12,17 +12,15 @@ import (
 
 // deferCmdTestNow pins the clock for relative --until values, so +1d and
 // tomorrow assert 2026-12-04 instead of depending on when the suite runs.
-// It must stay a variable: a const or an inlined time.Now() call would make
-// these tests flaky.
 var deferCmdTestNow = time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)
 
 // deferWithClock runs the CLI with deferNow pinned for the duration of the
-// call, so relative dates resolve against deferCmdTestNow.
+// call, so both defer and next use the same reference date.
 func deferWithClock(t *testing.T, r *cliRepo, args ...string) (stdout, stderr string, err error) {
 	t.Helper()
 	original := deferNow
 	deferNow = func() time.Time { return deferCmdTestNow }
-	t.Cleanup(func() { deferNow = original })
+	defer func() { deferNow = original }()
 
 	return r.run(t, args...)
 }
@@ -59,7 +57,7 @@ func TestDeferCmdPastDateWakesUpWithoutRewrite(t *testing.T) {
 		t.Fatalf("read issue: %v", err)
 	}
 
-	stdout, stderr, err := r.run(t, "next")
+	stdout, stderr, err := deferWithClock(t, r, "next")
 	if err != nil {
 		t.Fatalf("next: %v (stderr: %q)", err, stderr)
 	}
@@ -82,7 +80,7 @@ func TestDeferCmdUntilTodayIsAlreadyDue(t *testing.T) {
 		t.Fatalf("defer --until today: %v (stderr: %q)", err, stderr)
 	}
 
-	stdout, _, err := r.run(t, "next")
+	stdout, _, err := deferWithClock(t, r, "next")
 	if err != nil {
 		t.Fatalf("next: %v", err)
 	}
@@ -117,7 +115,7 @@ func TestDeferCmdRelativeDates(t *testing.T) {
 			}
 
 			// Future work is hidden until due.
-			stdout, _, err := r.run(t, "next")
+			stdout, _, err := deferWithClock(t, r, "next")
 			if err != nil {
 				t.Fatalf("next: %v", err)
 			}

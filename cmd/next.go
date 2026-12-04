@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
-	"time"
 
 	"github.com/steviee/git-issues/internal/issue"
 
@@ -45,6 +44,7 @@ var nextCmd = &cobra.Command{
 		}
 
 		// Filter: open only, unblocked, matching filters
+		now := deferNow()
 		var candidates []*issue.Issue
 		for _, iss := range issues {
 			if iss.Status != "open" && iss.Status != "in-progress" {
@@ -63,7 +63,7 @@ var nextCmd = &cobra.Command{
 
 			// deferred is not blocked: it is hidden until its own read-time
 			// wake-up, so next skips it unless the caller asks otherwise.
-			if !includeDeferred && issue.DeferredOn(iss, time.Now()) {
+			if !includeDeferred && issue.DeferredOn(iss, now) {
 				continue
 			}
 
