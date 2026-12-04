@@ -5,7 +5,7 @@ COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
 # cmd.version and cmd.commit must stay package-level vars assigned to
 # rootCmd.Version; see cmd/version.go.
 build:
-	go build -ldflags "-X github.com/steviee/git-issues/cmd.version=$(VERSION) -X github.com/steviee/git-issues/cmd.commit=$(COMMIT)" -o issues ./cmd/issues
+	go build -ldflags "-X github.com/steviee/git-issues/cmd.version=$(VERSION) -X github.com/steviee/git-issues/cmd.commit=$(COMMIT) -s -w" -o issues ./cmd/issues
 
 install: build
 	cp issues /usr/local/bin/issues
